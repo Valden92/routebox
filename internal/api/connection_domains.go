@@ -39,14 +39,22 @@ func observedConnectionDomains(ctx context.Context, client *http.Client) ([]apps
 	var data struct {
 		Connections []struct {
 			Metadata apps.ObservedConnection `json:"metadata"`
+			ID       string                  `json:"id"`
+			Upload   *uint64                 `json:"upload"`
+			Download *uint64                 `json:"download"`
 		} `json:"connections"`
 	}
 	if err := json.Unmarshal(body, &data); err != nil {
 		return nil, err
 	}
 	result := make([]apps.ObservedConnection, 0, len(data.Connections))
+	sampledAt := time.Now().UnixMilli()
 	for _, connection := range data.Connections {
-		result = append(result, connection.Metadata)
+		metadata := connection.Metadata
+		if connection.Upload != nil && connection.Download != nil {
+			metadata.Traffic = &apps.TrafficCounters{ID: connection.ID, Upload: *connection.Upload, Download: *connection.Download, SampledAt: sampledAt}
+		}
+		result = append(result, metadata)
 	}
 	return result, nil
 }

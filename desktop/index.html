@@ -273,14 +273,33 @@
               <option value="closing">Завершение</option>
             </select>
           </div>
+          <div class="connections-measure-toolbar">
+            <label
+              >Период замера
+              <select id="connections-measure-window" aria-label="Период измерения активности">
+                <option value="5">5 секунд</option>
+                <option value="10" selected>10 секунд</option>
+                <option value="30">30 секунд</option>
+              </select>
+            </label>
+            <button id="btn-measure-connections" class="secondary">Измерить активность</button>
+            <button id="btn-cancel-measure" class="secondary hidden">Отмена замера</button>
+            <span
+              id="connections-measure-status"
+              class="muted"
+              role="status"
+              aria-live="polite"
+            ></span>
+          </div>
           <p id="connections-status" class="muted" role="status" aria-live="polite">
             Нажмите «Обновить снимок»
           </p>
           <p class="muted connections-hint">
             Здесь видны соединения приложений, открытые для приёма порты и завершённые соединения,
             которые ещё хранит ОС. Имя узла показывается, если Router BOX наблюдал его для этого
-            соединения; назначение по номеру порта — только подсказка. Скорость и активность обмена
-            этот снимок не измеряет.
+            соединения; назначение по номеру порта — только подсказка. Замер активности использует
+            счётчики соединений через Router BOX, сопоставленных в начале и конце периода. Короткие
+            сессии между снимками не учитываются; «нет данных» не означает отсутствие трафика.
           </p>
           <p id="connections-error" class="connections-error hidden" role="alert"></p>
           <div id="apps-list"></div>

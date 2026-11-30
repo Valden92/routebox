@@ -143,3 +143,141 @@ describe("snapshot refresh", () => {
     expect(changed.mock.lastCall?.[0]).toMatchObject({ apps: [], pending: false, error: "" });
   });
 });
+
+describe("activity measurement lifecycle", () => {
+  const sample = (n: number): NetworkApp[] => [
+    {
+      ...apps[0],
+      sockets: [
+        {
+          ...apps[0].sockets![0],
+          traffic: { id: "a", upload: n * 1024, download: n * 2048, sampledAt: 1000 + n * 5000 },
+        },
+      ],
+    },
+  ];
+  it("takes exactly two scans, keeps the selected window, and prevents overlaps", async () => {
+    vi.useFakeTimers();
+    try {
+      const scan = vi.fn().mockResolvedValueOnce(sample(0)).mockResolvedValueOnce(sample(1));
+      let state: ConnectionsState | undefined;
+      const c = new ConnectionsController(scan, (s) => (state = s));
+      const running = c.measure(5);
+      await Promise.resolve();
+      expect(state!.measurement?.phase).toBe("waiting");
+      await c.refresh();
+      await c.measure(10);
+      expect(scan).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(scan).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await running;
+      expect(scan).toHaveBeenCalledTimes(2);
+      expect(state!.activity?.measured).toBe(1);
+      expect(state!.pending).toBe(false);
+      expect(state!.measurement).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("cancels waiting without a final scan and restores the previous snapshot", async () => {
+    vi.useFakeTimers();
+    try {
+      const scan = vi.fn().mockResolvedValue(sample(0));
+      let state: ConnectionsState | undefined;
+      const c = new ConnectionsController(scan, (s) => (state = s));
+      await c.refresh();
+      const before = state!;
+      const running = c.measure(30);
+      await Promise.resolve();
+      c.cancelMeasurement();
+      await running;
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(scan).toHaveBeenCalledTimes(2);
+      expect(state!.apps).toBe(before.apps);
+      expect(state!.receivedAt).toBe(before.receivedAt);
+      expect(state!.notice).toContain("отменено");
+      expect(state!.pending).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("ignores an aborted in-flight result after a new refresh", async () => {
+    let finish!: (value: NetworkApp[]) => void;
+    const scan = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<NetworkApp[]>((resolve) => (finish = resolve)))
+      .mockResolvedValueOnce(sample(1));
+    let state: ConnectionsState | undefined;
+    const c = new ConnectionsController(scan, (s) => (state = s));
+    const running = c.measure(5);
+    const signal = scan.mock.calls[0][0] as AbortSignal;
+    c.cancelMeasurement();
+    expect(signal.aborted).toBe(true);
+    await c.refresh();
+    finish(sample(0));
+    await running;
+    expect(state!.apps).toEqual(sample(1));
+    expect(state!.activity).toBeNull();
+  });
+  it("preserves previous measurement and timestamp when the final scan fails", async () => {
+    vi.useFakeTimers();
+    try {
+      const scan = vi
+        .fn()
+        .mockResolvedValueOnce(sample(0))
+        .mockResolvedValueOnce(sample(1))
+        .mockResolvedValueOnce(sample(1))
+        .mockRejectedValueOnce(new Error("offline"));
+      let state: ConnectionsState | undefined;
+      const c = new ConnectionsController(scan, (s) => (state = s));
+      const first = c.measure(5);
+      await vi.advanceTimersByTimeAsync(5000);
+      await first;
+      const before = state!;
+      const second = c.measure(5);
+      await vi.advanceTimersByTimeAsync(5000);
+      await second;
+      expect(state!.error).toBe("offline");
+      expect(state!.activity).toBe(before.activity);
+      expect(state!.apps).toBe(before.apps);
+      expect(state!.receivedAt).toBe(before.receivedAt);
+      expect(state!.pending).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("rejects unsupported windows without a request", async () => {
+    const scan = vi.fn();
+    const c = new ConnectionsController(scan, () => {});
+    await c.measure(0);
+    await c.measure(3600);
+    expect(scan).not.toHaveBeenCalled();
+  });
+  it("cancels during the final fetch without publishing its late response", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: (value: NetworkApp[]) => void;
+      const scan = vi
+        .fn()
+        .mockResolvedValueOnce(sample(0))
+        .mockImplementationOnce(() => new Promise<NetworkApp[]>((resolve) => (finish = resolve)));
+      let state: ConnectionsState | undefined;
+      const c = new ConnectionsController(scan, (next) => (state = next));
+      const running = c.measure(5);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(state!.measurement?.phase).toBe("finishing");
+      c.cancelMeasurement();
+      finish(sample(1));
+      await running;
+      expect(state!.apps).toBeNull();
+      expect(state!.activity).toBeNull();
+      expect(state!.pending).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

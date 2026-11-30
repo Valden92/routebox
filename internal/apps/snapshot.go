@@ -8,11 +8,12 @@ import (
 )
 
 type Socket struct {
-	Protocol      string `json:"protocol"`
-	State         string `json:"state"`
-	LocalAddress  string `json:"localAddress"`
-	RemoteAddress string `json:"remoteAddress"`
-	Domain        string `json:"domain,omitempty"` // observed by the core for this exact socket tuple
+	Protocol      string           `json:"protocol"`
+	State         string           `json:"state"`
+	LocalAddress  string           `json:"localAddress"`
+	RemoteAddress string           `json:"remoteAddress"`
+	Domain        string           `json:"domain,omitempty"` // observed by the core for this exact socket tuple
+	Traffic       *TrafficCounters `json:"traffic,omitempty"`
 }
 
 type NetworkApp struct {

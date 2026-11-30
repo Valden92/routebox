@@ -10,12 +10,13 @@ import (
 )
 
 type ObservedConnection struct {
-	Network         string `json:"network"`
-	SourceIP        string `json:"sourceIP"`
-	SourcePort      string `json:"sourcePort"`
-	DestinationIP   string `json:"destinationIP"`
-	DestinationPort string `json:"destinationPort"`
-	Host            string `json:"host"`
+	Network         string           `json:"network"`
+	SourceIP        string           `json:"sourceIP"`
+	SourcePort      string           `json:"sourcePort"`
+	DestinationIP   string           `json:"destinationIP"`
+	DestinationPort string           `json:"destinationPort"`
+	Host            string           `json:"host"`
+	Traffic         *TrafficCounters `json:"-"`
 }
 
 func socketTuple(protocol, local, remote string) string {
