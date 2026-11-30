@@ -489,7 +489,9 @@ select optgroup {
 }
 
 .interval-label input[type="number"]::-webkit-outer-spin-button,
-.interval-label input[type="number"]::-webkit-inner-spin-button {
+.interval-label input[type="number"]::-webkit-inner-spin-button,
+#events-retention-limit::-webkit-outer-spin-button,
+#events-retention-limit::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
@@ -1503,6 +1505,8 @@ button.secondary:not(:disabled) {
   width: 7rem;
   height: 2.5rem;
   padding-block: 0;
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 #events-retention-save {
   flex: 0 0 8.5rem;
