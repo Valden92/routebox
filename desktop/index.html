@@ -214,7 +214,7 @@
             <input
               id="rules-search"
               type="search"
-              placeholder="Поиск правил: telegram, yandex, ptsecurity…"
+              placeholder="Поиск правил: домен или приложение…"
               autocomplete="off"
             />
             <select id="rules-path-filter" aria-label="Фильтр по маршруту">
@@ -235,6 +235,21 @@
             Группировка по доменам — для удобства; каждое правило действует самостоятельно.
           </p>
           <div id="rules-groups"></div>
+          <details id="app-rules-section" class="rules-section" open>
+            <summary>
+              <span>Правила приложений</span
+              ><span id="app-rules-count" class="rules-group-count"></span>
+            </summary>
+            <div class="rules-section-body">
+              <p class="muted app-rules-hint">
+                Сохранены независимо от того, запущено ли приложение. Доменные правила и запреты
+                имеют приоритет; изменения касаются новых соединений. Создать правило можно во
+                вкладке «Сетевые соединения».
+              </p>
+              <p id="app-rules-empty" class="muted"></p>
+              <ul id="app-rules-list" class="rules-list"></ul>
+            </div>
+          </details>
         </section>
 
         <section id="tab-apps" class="panel">

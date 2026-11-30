@@ -1,4 +1,5 @@
-import { api, type NetworkApp } from "./api";
+import { api, type NetworkApp, type RoutePath } from "./api";
+import { appRouteOptions, appRouteAvailability, appRuleRoutes } from "./app-rules";
 import { escapeHtml } from "./ui-labels";
 import {
   addressMeaning,
@@ -21,17 +22,18 @@ export class NetworkConnectionsView {
   private readonly pendingRules = new Set<string>();
   private filtered = false;
   private readonly openEditors = new Set<string>();
-  private readonly savedRules = new Set<string>();
+  private readonly savedRules = new Map<string, RoutePath>();
+  private readonly selectedRoutes = new Map<string, RoutePath>();
 
   constructor(
     private readonly root: HTMLElement,
     private readonly notify: (message: string, error?: boolean) => void,
     private readonly onRuleChanged: () => Promise<unknown>,
     scan = () => api<NetworkApp[]>("/api/apps"),
-    private readonly routePersonal = (name: string) =>
+    private readonly saveRoute = (name: string, path: RoutePath) =>
       api("/api/rules", {
         method: "POST",
-        body: JSON.stringify({ processName: name, path: "personal" }),
+        body: JSON.stringify({ processName: name, path }),
       }),
   ) {
     this.controller = new ConnectionsController(scan, (state) => {
@@ -102,14 +104,15 @@ export class NetworkConnectionsView {
       button.addEventListener("click", async () => {
         const name = button.dataset.routeProcess!;
         if (this.pendingRules.has(name)) return;
+        const path = this.selectedRoutes.get(name) ?? "personal";
         this.pendingRules.add(name);
         this.render();
         try {
-          await this.routePersonal(name);
-          this.savedRules.add(name);
+          await this.saveRoute(name, path);
+          this.savedRules.set(name, path);
           await this.onRuleChanged();
           this.notify(
-            `Правило для «${name}» сохранено. Оно касается новых соединений; доменные правила важнее.`,
+            `Правило для «${name}» сохранено: ${appRuleRoutes.find((route) => route.key === path)!.title}. Управление: «Правила» → «Правила приложений».`,
           );
         } catch (error) {
           this.notify(
@@ -118,6 +121,14 @@ export class NetworkConnectionsView {
           );
         } finally {
           this.pendingRules.delete(name);
+          this.render();
+        }
+      });
+    });
+    list.querySelectorAll<HTMLSelectElement>("[data-route-choice]").forEach((select) => {
+      select.addEventListener("change", () => {
+        if (appRuleRoutes.some((route) => route.key === select.value)) {
+          this.selectedRoutes.set(select.dataset.routeChoice!, select.value as RoutePath);
           this.render();
         }
       });
@@ -154,11 +165,13 @@ export class NetworkConnectionsView {
     const ruleEditor =
       app.pid > 0 && app.processName
         ? `<details class="connection-route-editor" data-route-editor="${escapeHtml(app.processName)}" ${this.openEditors.has(app.processName) ? "open" : ""}>
-      <summary>Создать правило маршрутизации для приложения</summary>
+      <summary>Создать или обновить правило приложения</summary>
       <div class="connection-route-review">
-        <p>Личный VPN для новых соединений всех процессов с именем <strong>${escapeHtml(app.processName)}</strong>, включая другие PID. Доменные правила и запреты имеют приоритет. Личный VPN должен быть включён и доступен; уже открытые соединения сохранят прежний маршрут.</p>
-        <button class="secondary small" data-route-process="${escapeHtml(app.processName)}" ${this.pendingRules.has(app.processName) ? "disabled" : ""}>${this.pendingRules.has(app.processName) ? "Сохранение…" : "Сохранить правило: личный VPN"}</button>
-        ${this.savedRules.has(app.processName) ? '<span class="muted" role="status">Правило сохранено в этом сеансе</span>' : ""}
+        <p>Выбранный маршрут — для новых соединений всех процессов с именем <strong>${escapeHtml(app.processName)}</strong>, включая другие PID. Доменные правила и запреты имеют приоритет; уже открытые соединения сохранят прежний маршрут. Сохранение обновит правило по этому имени, если оно уже существует, и включит его.</p>
+        <div class="connection-route-actions"><label>Маршрут <select data-route-choice="${escapeHtml(app.processName)}" ${this.pendingRules.has(app.processName) ? "disabled" : ""}>${appRouteOptions(this.selectedRoutes.get(app.processName) ?? "personal")}</select></label>
+        <button class="secondary small" data-route-process="${escapeHtml(app.processName)}" ${this.pendingRules.has(app.processName) ? "disabled" : ""}>${this.pendingRules.has(app.processName) ? "Сохранение…" : "Сохранить правило"}</button></div>
+        <p class="connection-route-availability muted">${appRouteAvailability(this.selectedRoutes.get(app.processName) ?? "personal")} Редактирование и удаление: «Правила» → «Правила приложений».</p>
+        ${this.savedRules.has(app.processName) ? `<span class="muted" role="status">Сохранено в этом сеансе: ${appRuleRoutes.find((route) => route.key === this.savedRules.get(app.processName))!.title}</span>` : ""}
       </div>
     </details>`
         : "";

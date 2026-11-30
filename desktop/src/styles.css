@@ -826,6 +826,17 @@ ul {
   min-width: 9rem;
 }
 
+.app-rules-hint {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0.3rem 0 0.6rem;
+}
+
+.app-rule-row .rule-main {
+  min-width: min(220px, 100%);
+  overflow-wrap: anywhere;
+}
+
 .banner {
   background: rgba(91, 141, 239, 0.15);
   border: 1px solid var(--accent);
@@ -1306,6 +1317,26 @@ button.secondary:not(:disabled) {
 .connection-route-review > span {
   display: block;
   margin-top: 0.5rem;
+}
+
+.connection-route-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+.connection-route-actions label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.connection-route-actions select {
+  height: 2.25rem;
+  min-height: 0;
+  padding-block: 0;
 }
 
 @media (max-width: 640px) {
