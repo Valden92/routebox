@@ -38,7 +38,7 @@ printf '%s\n' 'tcp LISTEN 0 5 127.0.0.1:8000 0.0.0.0:* users:(("fixture",pid=200
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != "-H\n-O\n-n\n-t\n-u\n-a\n-p\n" {
+	if string(got) != "-H\n-O\n-n\n-t\n-u\n-a\n-p\n-e\n-o\n" {
 		t.Fatalf("flags %q", got)
 	}
 }

@@ -105,7 +105,7 @@ export function connectionMeaning(socket: NetworkSocket) {
   if (socket.state === "SYN-RECV")
     return {
       kind,
-      title: "Входящее подключение устанавливается",
+      title: "Согласование TCP после входящего запроса",
       description: "Получен запрос TCP-подключения, согласование ещё не завершено.",
     };
   if (socket.protocol === "udp")

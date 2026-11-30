@@ -85,6 +85,11 @@ describe("network snapshot filters", () => {
     expect(networkAppName({ ...apps[1], pid: 99 })).toBe("Процесс #99");
     expect(socketState("NEW-STATE")).toBe("NEW-STATE");
   });
+  it("finds the refined SYN-RECV description in text search", () => {
+    const pending = [{ ...apps[0], sockets: [{ ...apps[0].sockets![0], state: "SYN-RECV" }] }];
+    expect(filterNetworkApps(pending, { ...all, query: "согласование tcp" })).toHaveLength(1);
+    expect(filterNetworkApps(pending, { ...all, query: "SYN-RECV" })).toHaveLength(1);
+  });
   it("handles old API snapshots without inventing details", () => {
     const old = { pid: 1, processName: "old", connections: 3 };
     expect(filterNetworkApps([old], all)).toEqual([old]);

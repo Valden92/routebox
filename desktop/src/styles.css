@@ -1350,6 +1350,26 @@ button.secondary:not(:disabled) {
   margin-top: 0.5rem;
 }
 
+.connection-observation {
+  margin: 0.35rem 0;
+  font-size: 12px;
+}
+
+.connection-observation > summary {
+  line-height: 1.5;
+  align-items: baseline;
+}
+
+.connection-observation-body {
+  padding: 0.15rem 0 0.15rem 0.8rem;
+  border-left: 1px solid var(--border);
+}
+
+.connection-observation-body p {
+  font-size: 12px;
+  color: #9aa0a6;
+}
+
 .connection-route-actions {
   display: flex;
   align-items: center;

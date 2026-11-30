@@ -14,6 +14,8 @@ type Socket struct {
 	RemoteAddress string           `json:"remoteAddress"`
 	Domain        string           `json:"domain,omitempty"` // observed by the core for this exact socket tuple
 	Traffic       *TrafficCounters `json:"traffic,omitempty"`
+	SocketID      string           `json:"socketId,omitempty"`
+	TCPTimer      *TCPTimer        `json:"tcpTimer,omitempty"`
 }
 
 type NetworkApp struct {
@@ -26,7 +28,7 @@ type NetworkApp struct {
 
 var socketPID = regexp.MustCompile(`,pid=([0-9]+),`)
 
-// ParseSocketSnapshot reads ss -H -O -n -t -u -a -p, without querying the host.
+// ParseSocketSnapshot reads ss -H -O -n -t -u -a -p -e -o, without querying the host.
 // A socket shared by processes is listed for each owner; absent owners use PID 0.
 func ParseSocketSnapshot(raw string, processInfo func(int) (string, string)) []NetworkApp {
 	byPID := map[int]*NetworkApp{}
@@ -36,8 +38,10 @@ func ParseSocketSnapshot(raw string, processInfo func(int) (string, string)) []N
 			continue
 		}
 		socket := Socket{Protocol: fields[0], State: fields[1], LocalAddress: fields[4], RemoteAddress: fields[5]}
+		extra := strings.Join(fields[6:], " ")
+		attachSocketDetails(&socket, extra)
 		owners := map[int]bool{}
-		for _, match := range socketPID.FindAllStringSubmatch(strings.Join(fields[6:], " "), -1) {
+		for _, match := range socketPID.FindAllStringSubmatch(extra, -1) {
 			pid, err := strconv.Atoi(match[1])
 			if err == nil && pid > 0 {
 				owners[pid] = true

@@ -21,7 +21,7 @@ describe("human connection explanations", () => {
     ["LISTEN", "ports", "Ожидает входящие подключения"],
     ["ESTAB", "connections", "Соединение открыто"],
     ["SYN-SENT", "connections", "Приложение устанавливает соединение"],
-    ["SYN-RECV", "connections", "Входящее подключение устанавливается"],
+    ["SYN-RECV", "connections", "Согласование TCP после входящего запроса"],
     ["TIME-WAIT", "closing", "Соединение уже завершено"],
     ["CLOSED", "closing", "Соединение уже завершено"],
     ["CLOSE-WAIT", "closing", "Ожидание закрытия приложением"],

@@ -105,9 +105,10 @@ export class ConnectionsController {
     this.changed(this.state);
     try {
       const apps = await this.scan();
+      const values = apps ?? [];
       this.state = {
         ...this.state,
-        apps: apps ?? [],
+        apps: values,
         receivedAt: new Date(),
         activity: null,
         notice: "",
