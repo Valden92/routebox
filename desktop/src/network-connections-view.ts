@@ -151,7 +151,7 @@ export class NetworkConnectionsView {
           return `<li class="connection-row">
         <div class="connection-explanation">
           <div class="connection-heading"><strong>${escapeHtml(meaning.title)}</strong><span class="muted">${escapeHtml(socket.protocol.toUpperCase())} · ${escapeHtml(socket.state)}</span></div>
-          ${socket.domain ? `<div class="connection-domain">Узел: <strong>${escapeHtml(socket.domain)}</strong><span class="muted">Имя получено из данных Router BOX</span></div>` : meaning.kind !== "ports" ? '<div class="connection-domain muted">Имя узла не определено</div>' : ""}
+          ${socket.domain ? `<div class="connection-domain">Узел: <strong>${escapeHtml(socket.domain)}</strong></div>` : meaning.kind !== "ports" ? '<div class="connection-domain muted">Имя узла не определено</div>' : ""}
           <p>${escapeHtml(meaning.description)}</p>
           ${hint ? `<p class="muted connection-service">${escapeHtml(hint)}</p>` : ""}
         </div>
