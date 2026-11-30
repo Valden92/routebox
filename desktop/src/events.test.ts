@@ -102,3 +102,29 @@ describe("event journal", () => {
     expect(last).toEqual(response);
   });
 });
+
+it.each([false, true])(
+  "a stale poll cannot overwrite a saved retention change (reject=%s)",
+  async (reject) => {
+    let resolve!: (data: EventsResponse) => void;
+    let fail!: (error: Error) => void;
+    let last: EventsResponse | null = null;
+    const controller = new EventsController(
+      () =>
+        new Promise((ok, bad) => {
+          resolve = ok;
+          fail = bad;
+        }),
+      (state) => {
+        last = state.data;
+      },
+    );
+    const pending = controller.refresh();
+    const saved = { ...response, limit: 1000 };
+    controller.accept(saved);
+    if (reject) fail(new Error("old request"));
+    else resolve(response);
+    await pending;
+    expect(last).toEqual(saved);
+  },
+);

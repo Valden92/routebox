@@ -17,7 +17,8 @@ import (
 )
 
 const eventLimit = 500
-const eventFileLimit = 256 << 10
+const maxEventLimit = 10000
+const eventFileLimit = 4 << 20
 
 type storedEvent struct {
 	ID      string    `json:"id"`
@@ -44,10 +45,12 @@ type journalSnapshot struct {
 // Only allowlisted codes enter storage. Never copy request bodies, URLs, node
 // names, core errors or raw logs into diagnostics, even when loading an old file.
 type eventJournal struct {
-	mu      sync.Mutex
-	path    string
-	entries []storedEvent
-	warning bool
+	mu          sync.Mutex
+	path        string
+	entries     []storedEvent
+	warning     bool
+	loadWarning bool
+	limit       int
 }
 
 func describeEvent(e storedEvent) (journalEvent, bool) {
@@ -139,7 +142,7 @@ func describeEvent(e storedEvent) (journalEvent, bool) {
 }
 
 func newEventJournal(dataDir string) *eventJournal {
-	j := &eventJournal{}
+	j := &eventJournal{limit: eventLimit}
 	if dataDir == "" {
 		j.warning = true
 		return j
@@ -150,7 +153,7 @@ func newEventJournal(dataDir string) *eventJournal {
 		return j
 	}
 	if statErr != nil || !info.Mode().IsRegular() {
-		j.warning = true
+		j.loadWarning = true
 		return j
 	}
 	file, err := os.Open(j.path)
@@ -158,31 +161,43 @@ func newEventJournal(dataDir string) *eventJournal {
 		return j
 	}
 	if err != nil {
-		j.warning = true
+		j.loadWarning = true
 		return j
 	}
 	defer func() { _ = file.Close() }()
 	body, err := io.ReadAll(io.LimitReader(file, eventFileLimit+1))
 	var saved struct {
 		Version int           `json:"version"`
+		Limit   *int          `json:"limit"`
 		Events  []storedEvent `json:"events"`
 	}
-	if err != nil || len(body) > eventFileLimit || json.Unmarshal(body, &saved) != nil || saved.Version != 1 || len(saved.Events) > eventLimit {
-		j.warning = true
+	if err != nil || len(body) > eventFileLimit || json.Unmarshal(body, &saved) != nil || saved.Version != 1 || len(saved.Events) > maxEventLimit {
+		j.loadWarning = true
 		return j
+	}
+	if saved.Limit != nil {
+		if *saved.Limit >= 1 && *saved.Limit <= maxEventLimit {
+			j.limit = *saved.Limit
+		} else {
+			j.loadWarning = true
+		}
 	}
 	seen := map[string]bool{}
 	for _, e := range saved.Events {
 		if _, valid := describeEvent(e); !valid || e.At.IsZero() || e.At.Year() < 2020 || e.At.Year() > 9999 {
-			j.warning = true
+			j.loadWarning = true
 			continue
 		}
 		if _, parseErr := uuid.Parse(e.ID); parseErr != nil || seen[e.ID] {
-			j.warning = true
+			j.loadWarning = true
 			continue
 		}
 		seen[e.ID] = true
 		j.entries = append(j.entries, e)
+	}
+	if len(j.entries) > j.limit {
+		j.entries = slices.Clone(j.entries[len(j.entries)-j.limit:])
+		j.loadWarning = true
 	}
 	return j
 }
@@ -198,19 +213,13 @@ func (j *eventJournal) append(reason, outcome string) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.entries = append(j.entries, e)
-	if len(j.entries) > eventLimit {
-		j.entries = slices.Clone(j.entries[len(j.entries)-eventLimit:])
+	if len(j.entries) > j.limit {
+		j.entries = slices.Clone(j.entries[len(j.entries)-j.limit:])
 	}
 	if j.path == "" {
 		return
 	}
-	body, err := json.Marshal(struct {
-		Version int           `json:"version"`
-		Events  []storedEvent `json:"events"`
-	}{1, j.entries})
-	if err != nil || writeEventFile(j.path, body) != nil {
-		j.warning = true
-	}
+	j.warning = j.persist(j.entries, j.limit) != nil
 }
 
 func writeEventFile(path string, body []byte) error {
@@ -232,7 +241,11 @@ func writeEventFile(path string, body []byte) error {
 func (j *eventJournal) snapshot() journalSnapshot {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	result := journalSnapshot{Version: 1, Limit: eventLimit, Events: []journalEvent{}, PersistenceWarning: j.warning}
+	return j.snapshotLocked()
+}
+
+func (j *eventJournal) snapshotLocked() journalSnapshot {
+	result := journalSnapshot{Version: 1, Limit: j.limit, Events: []journalEvent{}, PersistenceWarning: j.warning || j.loadWarning}
 	for i := len(j.entries) - 1; i >= 0; i-- {
 		if event, valid := describeEvent(j.entries[i]); valid {
 			result.Events = append(result.Events, event)

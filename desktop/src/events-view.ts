@@ -1,3 +1,10 @@
+import {
+  changeEventRetention,
+  confirmEventRetention,
+  eventRetentionError,
+  parseEventLimit,
+  type EventRetentionModal,
+} from "./events-retention";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { api, type EventsResponse } from "./api";
 import { EventsController, eventsMarkup, filterEvents, type EventsState } from "./events";
@@ -24,10 +31,13 @@ export class EventsView {
   private state: EventsState = { data: null, pending: false, error: false };
   private exporting = false;
   private markup = "";
+  private retentionPending = false;
+  private retentionDirty = false;
 
   constructor(
     private readonly root: HTMLElement,
     private readonly notify: (message: string, error?: boolean) => void,
+    private readonly modal: EventRetentionModal,
   ) {
     this.controller = new EventsController(
       () => api<EventsResponse>("/api/events"),
@@ -38,6 +48,14 @@ export class EventsView {
     );
     root.querySelector("#events-refresh")!.addEventListener("click", () => void this.refresh());
     root.querySelector("#events-export")!.addEventListener("click", () => void this.export());
+    root.querySelector("#events-retention-form")!.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void this.saveRetention();
+    });
+    root.querySelector("#events-retention-limit")!.addEventListener("input", () => {
+      this.retentionDirty = true;
+      this.render();
+    });
     for (const [selector, event] of [
       ["#events-search", "input"],
       ["#events-kind", "change"],
@@ -76,6 +94,35 @@ export class EventsView {
     }
   }
 
+  private async saveRetention() {
+    const snapshot = this.state.data;
+    if (!snapshot || this.retentionPending) return;
+    const input = this.root.querySelector<HTMLInputElement>("#events-retention-limit")!.value;
+    this.retentionPending = true;
+    this.render();
+    try {
+      const data = await changeEventRetention(input, snapshot, {
+        confirm: (count) => confirmEventRetention(count, this.modal),
+        save: (request) =>
+          api<EventsResponse>("/api/events/retention", {
+            method: "PUT",
+            body: JSON.stringify(request),
+          }),
+      });
+      if (data) {
+        this.retentionDirty = false;
+        this.controller.accept(data);
+        this.notify(`Лимит истории сохранён: ${data.limit}`);
+      }
+    } catch (error) {
+      this.notify(eventRetentionError(error), true);
+      void this.controller.refresh();
+    } finally {
+      this.retentionPending = false;
+      this.render();
+    }
+  }
+
   private render() {
     const button = this.root.querySelector<HTMLButtonElement>("#events-refresh")!;
     button.disabled = this.state.pending;
@@ -89,6 +136,16 @@ export class EventsView {
       ? "Не удалось обновить журнал. Показана последняя полученная история, если она доступна."
       : "Часть истории не удалось прочитать или сохранить. Доступные события показаны ниже; после закрытия приложения новые события могут потеряться.";
     const data = this.state.data;
+    const limitInput = this.root.querySelector<HTMLInputElement>("#events-retention-limit")!;
+    if (data && !this.retentionDirty) limitInput.value = String(data.limit);
+    limitInput.disabled = !data || this.retentionPending;
+    const save = this.root.querySelector<HTMLButtonElement>("#events-retention-save")!;
+    save.disabled =
+      !data || this.retentionPending || parseEventLimit(limitInput.value) === data.limit;
+    save.textContent = this.retentionPending ? "Сохраняем…" : "Сохранить";
+    this.root.querySelector("#events-retention-status")!.textContent = data
+      ? `Сохранённый лимит: ${data.limit}. Удалённые ранее записи не восстанавливаются при увеличении лимита.`
+      : "Загрузите историю, чтобы изменить лимит.";
     const events = filterEvents(data?.events ?? [], {
       query: this.root.querySelector<HTMLInputElement>("#events-search")!.value,
       kind: this.root.querySelector<HTMLSelectElement>("#events-kind")!.value,

@@ -200,6 +200,7 @@ func (s *Server) routes() {
 	r.Get("/api/router/configuration", s.routerConfiguration)
 	r.Get("/api/events", s.listEvents)
 	r.Get("/api/events/export", s.exportEvents)
+	r.Put("/api/events/retention", s.updateEventRetention)
 	r.Get("/api/settings", s.getSettings)
 	r.Put("/api/settings", s.putSettings)
 	r.Post("/api/unlock", s.unlock)

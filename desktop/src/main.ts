@@ -1636,7 +1636,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   new NetworkConnectionsView(el("#tab-apps"), showToast, () => loadRules(true));
-  new EventsView(el("#tab-events"), showToast);
+  new EventsView(el("#tab-events"), showToast, { open: openModal, close: closeModal });
 
   el("#form-probe").addEventListener("submit", async (e) => {
     e.preventDefault();

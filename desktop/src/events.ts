@@ -63,6 +63,7 @@ export interface EventsState {
 }
 
 export class EventsController {
+  private generation = 0;
   private state: EventsState = { data: null, pending: false, error: false };
   constructor(
     private readonly load: () => Promise<EventsResponse>,
@@ -71,15 +72,25 @@ export class EventsController {
 
   async refresh(): Promise<void> {
     if (this.state.pending) return;
+    const generation = ++this.generation;
     this.state = { ...this.state, pending: true };
     this.changed(this.state);
     try {
       const data = await this.load();
+      if (generation !== this.generation) return;
       this.state = { data, pending: false, error: false };
     } catch {
+      if (generation !== this.generation) return;
       // Keep the last successful snapshot; raw API diagnostics may contain secrets.
       this.state = { ...this.state, pending: false, error: true };
     }
+    this.changed(this.state);
+  }
+
+  accept(data: EventsResponse): void {
+    // A poll started before a retention change must not restore its old limit.
+    this.generation++;
+    this.state = { data, pending: false, error: false };
     this.changed(this.state);
   }
 }
