@@ -1,4 +1,10 @@
 import type { NetworkApp } from "./api";
+import {
+  connectionKind,
+  connectionMeaning,
+  serviceHint,
+  type ConnectionKind,
+} from "./connection-details";
 
 const states: Record<string, string> = {
   ESTAB: "Установлено",
@@ -26,6 +32,7 @@ export function networkAppName(app: NetworkApp): string {
 export interface ConnectionFilters {
   query: string;
   protocol: "all" | "tcp" | "udp";
+  kind?: "all" | Exclude<ConnectionKind, "unknown">;
 }
 
 export function filterNetworkApps(apps: NetworkApp[], filters: ConnectionFilters): NetworkApp[] {
@@ -34,16 +41,25 @@ export function filterNetworkApps(apps: NetworkApp[], filters: ConnectionFilters
     const processMatches = [networkAppName(app), app.execPath ?? "", String(app.pid)].some(
       (value) => value.toLowerCase().includes(query),
     );
-    if (!app.sockets) return filters.protocol === "all" && processMatches ? [app] : [];
+    if (!app.sockets)
+      return filters.protocol === "all" &&
+        (!filters.kind || filters.kind === "all") &&
+        processMatches
+        ? [app]
+        : [];
     const sockets = app.sockets.filter(
       (socket) =>
         (filters.protocol === "all" || socket.protocol === filters.protocol) &&
+        (!filters.kind || filters.kind === "all" || connectionKind(socket) === filters.kind) &&
         (processMatches ||
           [
             socket.localAddress,
             socket.remoteAddress,
             socket.protocol,
             socketState(socket.state),
+            socket.domain ?? "",
+            connectionMeaning(socket).title,
+            serviceHint(socket),
           ].some((value) => value.toLowerCase().includes(query))),
     );
     return sockets.length ? [{ ...app, sockets }] : [];

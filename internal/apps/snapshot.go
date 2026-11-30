@@ -12,6 +12,7 @@ type Socket struct {
 	State         string `json:"state"`
 	LocalAddress  string `json:"localAddress"`
 	RemoteAddress string `json:"remoteAddress"`
+	Domain        string `json:"domain,omitempty"` // observed by the core for this exact socket tuple
 }
 
 type NetworkApp struct {

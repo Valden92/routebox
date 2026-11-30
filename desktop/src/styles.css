@@ -1189,8 +1189,8 @@ button.secondary:not(:disabled) {
 
 .connection-row {
   display: grid;
-  grid-template-columns: minmax(9rem, 1fr) repeat(2, minmax(0, 1.4fr));
-  gap: 0.85rem;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1.25rem;
   padding: 0.8rem 0;
   border-top: 1px solid var(--border);
 }
@@ -1208,8 +1208,114 @@ button.secondary:not(:disabled) {
   font-size: 13px;
 }
 
+.connection-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.connection-explanation {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.connection-explanation p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b5bdcc;
+  margin: 0.45rem 0 0;
+}
+
+.connection-explanation .connection-service {
+  color: #9aa0a6;
+  font-size: 12px;
+}
+
+.connection-domain {
+  margin-top: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.connection-domain span {
+  display: block;
+  margin-top: 0.2rem;
+}
+
+.connection-endpoints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.connection-address small {
+  color: #9aa0a6;
+  line-height: 1.4;
+}
+
+.connection-route-editor {
+  margin: 0 0 0.8rem;
+  font-size: 13px;
+}
+
+.connection-route-editor > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  list-style: none;
+  cursor: pointer;
+  color: #b5bdcc;
+  padding: 0.35rem 0;
+}
+
+.connection-route-editor > summary::-webkit-details-marker {
+  display: none;
+}
+
+.connection-route-editor > summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.connection-route-editor[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.connection-route-editor > summary:hover {
+  color: #b8cefa;
+}
+
+.connection-route-review {
+  padding: 0.25rem 0 0.6rem 1rem;
+  border-left: 1px solid var(--border);
+  margin: 0.4rem 0;
+}
+
+.connection-route-review p {
+  color: #b5bdcc;
+  line-height: 1.5;
+  margin: 0 0 0.65rem;
+}
+
+.connection-route-review > span {
+  display: block;
+  margin-top: 0.5rem;
+}
+
 @media (max-width: 640px) {
   .connection-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 420px) {
+  .connection-endpoints {
     grid-template-columns: 1fr;
   }
 }

@@ -41,6 +41,28 @@ const apps: NetworkApp[] = [
 const all = { query: "", protocol: "all" as const };
 
 describe("network snapshot filters", () => {
+  it("finds observed domains and separates open ports from old connections", () => {
+    const values: NetworkApp[] = [
+      {
+        ...apps[0],
+        sockets: [
+          { ...apps[0].sockets![0], domain: "example.com" },
+          { ...apps[0].sockets![0], state: "LISTEN" },
+          { ...apps[0].sockets![0], state: "TIME-WAIT" },
+        ],
+      },
+    ];
+    expect(filterNetworkApps(values, { ...all, query: "example.com" })[0].sockets).toHaveLength(1);
+    expect(filterNetworkApps(values, { ...all, kind: "ports" })[0].sockets?.[0].state).toBe(
+      "LISTEN",
+    );
+    expect(filterNetworkApps(values, { ...all, kind: "connections" })[0].sockets?.[0].state).toBe(
+      "ESTAB",
+    );
+    expect(filterNetworkApps(values, { ...all, kind: "closing" })[0].sockets?.[0].state).toBe(
+      "TIME-WAIT",
+    );
+  });
   it.each(["BROWSER", "/opt/browser", "42042"])(
     "finds processes by name, path and PID: %s",
     (query) => {

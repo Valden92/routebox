@@ -116,6 +116,7 @@ export type RoutePath = "direct" | "work" | "personal";
 export type RuleAction = RoutePath | "block";
 
 export interface NetworkSocket {
+  domain?: string;
   protocol: "tcp" | "udp";
   state: string;
   localAddress: string;

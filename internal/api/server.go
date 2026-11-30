@@ -1405,6 +1405,14 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	if s.SingBox.Running() {
+		transport := &http.Transport{Proxy: nil}
+		defer transport.CloseIdleConnections()
+		client := &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+		if observed, readErr := observedConnectionDomains(r.Context(), client); readErr == nil {
+			apps.AttachObservedDomains(list, observed)
+		}
+	}
 	writeJSON(w, list)
 }
 

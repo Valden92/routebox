@@ -1,10 +1,15 @@
 import { api, type NetworkApp } from "./api";
 import { escapeHtml } from "./ui-labels";
 import {
+  addressMeaning,
+  connectionCounts,
+  connectionMeaning,
+  serviceHint,
+} from "./connection-details";
+import {
   ConnectionsController,
   filterNetworkApps,
   networkAppName,
-  socketState,
   type ConnectionsState,
   type ConnectionFilters,
 } from "./network-connections";
@@ -15,6 +20,8 @@ export class NetworkConnectionsView {
   private readonly expanded = new Set<number>();
   private readonly pendingRules = new Set<string>();
   private filtered = false;
+  private readonly openEditors = new Set<string>();
+  private readonly savedRules = new Set<string>();
 
   constructor(
     private readonly root: HTMLElement,
@@ -40,10 +47,18 @@ export class NetworkConnectionsView {
     this.root
       .querySelector<HTMLSelectElement>("#connections-protocol")!
       .addEventListener("change", () => this.render());
+    this.root
+      .querySelector<HTMLSelectElement>("#connections-kind")!
+      .addEventListener("change", () => this.render());
   }
 
   private render() {
     const list = this.root.querySelector<HTMLElement>("#apps-list")!;
+    for (const editor of list.querySelectorAll<HTMLDetailsElement>("[data-route-editor]")) {
+      const name = editor.dataset.routeEditor!;
+      if (editor.open) this.openEditors.add(name);
+      else this.openEditors.delete(name);
+    }
     if (!this.filtered) {
       for (const details of list.querySelectorAll<HTMLDetailsElement>(
         "details[data-process-pid]",
@@ -57,8 +72,12 @@ export class NetworkConnectionsView {
       query: this.root.querySelector<HTMLInputElement>("#connections-search")!.value,
       protocol: this.root.querySelector<HTMLSelectElement>("#connections-protocol")!
         .value as ConnectionFilters["protocol"],
+      kind: this.root.querySelector<HTMLSelectElement>("#connections-kind")!
+        .value as ConnectionFilters["kind"],
     };
-    this.filtered = Boolean(filters.query.trim() || filters.protocol !== "all");
+    this.filtered = Boolean(
+      filters.query.trim() || filters.protocol !== "all" || filters.kind !== "all",
+    );
     const state = this.state;
     const button = this.root.querySelector<HTMLButtonElement>("#btn-scan-apps")!;
     button.disabled = state.pending;
@@ -87,8 +106,11 @@ export class NetworkConnectionsView {
         this.render();
         try {
           await this.routePersonal(name);
+          this.savedRules.add(name);
           await this.onRuleChanged();
-          this.notify("Правило приложения для личного VPN сохранено");
+          this.notify(
+            `Правило для «${name}» сохранено. Оно касается новых соединений; доменные правила важнее.`,
+          );
         } catch (error) {
           this.notify(
             error instanceof Error ? error.message : "Не удалось сохранить правило приложения",
@@ -105,22 +127,46 @@ export class NetworkConnectionsView {
   private appMarkup(app: NetworkApp): string {
     const sockets = app.sockets;
     const count = sockets
-      ? `Сокеты: ${sockets.length}${sockets.length !== app.connections ? ` / ${app.connections}` : ""}`
+      ? connectionCounts(sockets) +
+        (sockets.length !== app.connections
+          ? ` · Показано ${sockets.length} из ${app.connections}`
+          : "")
       : `TCP-соединения: ${app.connections}`;
     const rows =
       sockets
-        ?.map(
-          (socket) => `<li class="connection-row">
-      <div class="connection-protocol"><strong>${escapeHtml(socket.protocol.toUpperCase())}</strong><span class="muted">${escapeHtml(socketState(socket.state))}</span></div>
-      <div class="connection-address"><span class="muted">Локальный адрес</span><code>${escapeHtml(socket.localAddress)}</code></div>
-      <div class="connection-address"><span class="muted">Удалённый адрес</span><code>${escapeHtml(socket.remoteAddress)}</code></div>
-    </li>`,
-        )
+        ?.map((socket) => {
+          const meaning = connectionMeaning(socket);
+          const hint = serviceHint(socket);
+          return `<li class="connection-row">
+        <div class="connection-explanation">
+          <div class="connection-heading"><strong>${escapeHtml(meaning.title)}</strong><span class="muted">${escapeHtml(socket.protocol.toUpperCase())} · ${escapeHtml(socket.state)}</span></div>
+          ${socket.domain ? `<div class="connection-domain">Узел: <strong>${escapeHtml(socket.domain)}</strong><span class="muted">Имя получено из данных Router BOX</span></div>` : meaning.kind !== "ports" ? '<div class="connection-domain muted">Имя узла не определено</div>' : ""}
+          <p>${escapeHtml(meaning.description)}</p>
+          ${hint ? `<p class="muted connection-service">${escapeHtml(hint)}</p>` : ""}
+        </div>
+        <div class="connection-endpoints">
+          <div class="connection-address"><span class="muted">На этом компьютере</span><code>${escapeHtml(socket.localAddress)}</code><small>${escapeHtml(addressMeaning(socket.localAddress, true))}</small></div>
+          <div class="connection-address"><span class="muted">${meaning.kind === "ports" ? "Удалённый адрес ещё не выбран" : "Удалённый узел"}</span><code>${escapeHtml(socket.remoteAddress)}</code><small>${escapeHtml(addressMeaning(socket.remoteAddress, false))}</small></div>
+        </div>
+      </li>`;
+        })
         .join("") ?? "";
+    const ruleEditor =
+      app.pid > 0 && app.processName
+        ? `<details class="connection-route-editor" data-route-editor="${escapeHtml(app.processName)}" ${this.openEditors.has(app.processName) ? "open" : ""}>
+      <summary>Создать правило маршрутизации для приложения</summary>
+      <div class="connection-route-review">
+        <p>Личный VPN для новых соединений всех процессов с именем <strong>${escapeHtml(app.processName)}</strong>, включая другие PID. Доменные правила и запреты имеют приоритет. Личный VPN должен быть включён и доступен; уже открытые соединения сохранят прежний маршрут.</p>
+        <button class="secondary small" data-route-process="${escapeHtml(app.processName)}" ${this.pendingRules.has(app.processName) ? "disabled" : ""}>${this.pendingRules.has(app.processName) ? "Сохранение…" : "Сохранить правило: личный VPN"}</button>
+        ${this.savedRules.has(app.processName) ? '<span class="muted" role="status">Правило сохранено в этом сеансе</span>' : ""}
+      </div>
+    </details>`
+        : "";
     return `<details class="connection-app" data-process-pid="${app.pid}" ${this.filtered || this.expanded.has(app.pid) ? "open" : ""}>
       <summary><span class="connection-name">${escapeHtml(networkAppName(app))}</span><span class="muted">${app.pid > 0 ? `PID ${app.pid}` : "Владелец недоступен"}</span><span class="connection-count">${count}</span></summary>
       <div class="connection-body">
-        <div class="connection-process"><code>${escapeHtml(app.execPath || "Путь процесса недоступен")}</code>${app.pid > 0 && app.processName ? `<button class="secondary small" data-route-process="${escapeHtml(app.processName)}" title="Правило действует на все процессы с таким именем, а не только на этот PID" ${this.pendingRules.has(app.processName) ? "disabled" : ""}>${this.pendingRules.has(app.processName) ? "Применение…" : "Через личный VPN"}</button>` : ""}</div>
+        <div class="connection-process"><span class="muted">Файл программы</span><code>${escapeHtml(app.execPath || "Путь процесса недоступен")}</code></div>
+        ${ruleEditor}
         ${sockets ? `<ul class="connection-sockets">${rows}</ul>` : '<p class="muted">Подробности сокетов недоступны. Перезапустите приложение через make dev.</p>'}
       </div>
     </details>`;

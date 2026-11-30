@@ -244,21 +244,28 @@
               id="connections-search"
               type="search"
               aria-label="Поиск сетевых соединений"
-              placeholder="Процесс, PID, адрес или порт…"
+              placeholder="Приложение, PID, домен или IP:порт…"
             />
             <select id="connections-protocol" aria-label="Фильтр по протоколу">
               <option value="all">TCP и UDP</option>
               <option value="tcp">TCP</option>
               <option value="udp">UDP</option>
             </select>
+            <select id="connections-kind" aria-label="Фильтр по типу записи">
+              <option value="all">Все записи</option>
+              <option value="connections">Соединения</option>
+              <option value="ports">Открытые порты</option>
+              <option value="closing">Завершение</option>
+            </select>
           </div>
           <p id="connections-status" class="muted" role="status" aria-live="polite">
             Нажмите «Обновить снимок»
           </p>
           <p class="muted connections-hint">
-            Снимок TCP/UDP-сокетов по процессам, включая слушающие порты. Часть владельцев может
-            быть недоступна. По одному снимку нельзя определить инициатора соединения, keepalive или
-            активность обмена.
+            Здесь видны соединения приложений, открытые для приёма порты и завершённые соединения,
+            которые ещё хранит ОС. Имя узла показывается, если Router BOX наблюдал его для этого
+            соединения; назначение по номеру порта — только подсказка. Скорость и активность обмена
+            этот снимок не измеряет.
           </p>
           <p id="connections-error" class="connections-error hidden" role="alert"></p>
           <div id="apps-list"></div>
