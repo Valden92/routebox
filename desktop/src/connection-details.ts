@@ -106,8 +106,7 @@ export function connectionMeaning(socket: NetworkSocket) {
     return {
       kind,
       title: "Согласование TCP после входящего запроса",
-      description:
-        "Получен запрос TCP-подключения, согласование ещё не завершено. Одного этого состояния недостаточно, чтобы определить единственного инициатора.",
+      description: "Получен запрос TCP-подключения, согласование ещё не завершено.",
     };
   if (socket.protocol === "udp")
     return {

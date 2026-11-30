@@ -7,7 +7,7 @@ import {
   socketActivityText,
 } from "./connection-activity";
 import { escapeHtml } from "./ui-labels";
-import { initiationInfo, maintenanceInfo, observationKey } from "./connection-observation";
+import { maintenanceInfo, observationKey } from "./connection-observation";
 import {
   addressMeaning,
   connectionCounts,
@@ -32,7 +32,6 @@ export class NetworkConnectionsView {
     activity: null,
     measurement: null,
     notice: "",
-    origins: new Map(),
   };
   private readonly expanded = new Set<number>();
   private readonly pendingRules = new Set<string>();
@@ -208,11 +207,10 @@ export class NetworkConnectionsView {
           const meaning = connectionMeaning(socket);
           const hint = serviceHint(socket);
           const key = observationKey(socket);
-          const origin = this.state.origins.get(key) ?? initiationInfo(socket);
           const support = maintenanceInfo(socket);
           const observation = `<details class="connection-observation connection-route-editor" data-observation-key="${escapeHtml(key)}" ${this.openObservations.has(key) ? "open" : ""}>
-            <summary>Инициатор: ${escapeHtml(origin.label)} · ОС: ${escapeHtml(support.label)}</summary>
-            <div class="connection-observation-body"><p>${escapeHtml(origin.reason)}</p><p>${escapeHtml(support.reason)}</p></div>
+            <summary>ОС: ${escapeHtml(support.label)}</summary>
+            <div class="connection-observation-body"><p>${escapeHtml(support.reason)}</p></div>
           </details>`;
           return `<li class="connection-row">
         <div class="connection-explanation">

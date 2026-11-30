@@ -1,11 +1,4 @@
-import type { NetworkApp, NetworkSocket } from "./api";
-import { connectionKind } from "./connection-details";
-
-export interface Initiation {
-  local: boolean;
-  label: string;
-  reason: string;
-}
+import type { NetworkSocket } from "./api";
 
 function cookie(socket: NetworkSocket): string {
   const value = socket.socketId ?? "";
@@ -22,70 +15,6 @@ export function observationKey(socket: NetworkSocket): string {
     socket.remoteAddress,
     id ? ["socket", id] : ["snapshot", socket.state],
   ]);
-}
-
-export function initiationInfo(socket: NetworkSocket, remembered = false): Initiation {
-  if (connectionKind(socket) === "ports")
-    return {
-      local: false,
-      label: "не применимо к открытому порту",
-      reason: "Порт ожидает обращения; конкретного установленного соединения у этой записи нет.",
-    };
-  if (socket.protocol !== "tcp")
-    return {
-      local: false,
-      label: "не определён",
-      reason:
-        "Снимок UDP не показывает, какая сторона первой начала обмен. Выбранный адресат этого не доказывает.",
-    };
-  if (socket.state === "SYN-SENT" || remembered)
-    return {
-      local: true,
-      label: "этот компьютер",
-      reason:
-        socket.state === "SYN-SENT"
-          ? "Наблюдается исходящий запрос TCP (SYN-SENT). Это подтверждает начало с локальной стороны, но не исключает одновременную попытку удалённого узла."
-          : "В одном из снимков текущего окна приложения наблюдался исходящий запрос TCP (SYN-SENT) для этого же идентификатора сокета и пары адресов. Направление текущих байтов не использовалось для вывода.",
-    };
-  return {
-    local: false,
-    label: "не определён",
-    reason:
-      socket.state === "SYN-RECV"
-        ? "Получен TCP-запрос. SYN-RECV встречается и при одновременном открытии с двух сторон, поэтому единственный инициатор по нему не определяется."
-        : "Начало TCP не попало в наблюдаемые снимки. Состояние, порт, приложение и направление байтов не доказывают, кто начал соединение.",
-  };
-}
-
-/** Remembers only proven local starts for cookies still present in the snapshot. */
-export class ConnectionObservations {
-  private local = new Set<string>();
-  constructor(private readonly limit = 4096) {}
-
-  capture(apps: NetworkApp[]): Map<string, Initiation> {
-    const started = new Set<string>();
-    for (const app of apps)
-      for (const socket of app.sockets ?? []) {
-        if (socket.protocol === "tcp" && socket.state === "SYN-SENT" && cookie(socket))
-          started.add(observationKey(socket));
-      }
-    const next = new Set<string>();
-    const result = new Map<string, Initiation>();
-    for (const app of apps)
-      for (const socket of app.sockets ?? []) {
-        const key = observationKey(socket);
-        const known = Boolean(
-          cookie(socket) &&
-          socket.protocol === "tcp" &&
-          (started.has(key) || this.local.has(key)) &&
-          connectionKind(socket) !== "ports",
-        );
-        result.set(key, initiationInfo(socket, known));
-        if (known && next.size < this.limit) next.add(key);
-      }
-    this.local = next;
-    return result;
-  }
 }
 
 export function timerDelay(raw: string): string {
