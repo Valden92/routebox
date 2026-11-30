@@ -117,6 +117,7 @@ export type RuleAction = RoutePath | "block";
 
 export interface NetworkSocket {
   domain?: string;
+  traffic?: { id: string; upload: number; download: number; sampledAt: number };
   protocol: "tcp" | "udp";
   state: string;
   localAddress: string;

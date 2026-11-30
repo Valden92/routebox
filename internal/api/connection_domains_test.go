@@ -53,3 +53,33 @@ func TestObservedConnectionDomainsIsReadOnlyAndBounded(t *testing.T) {
 		t.Fatalf("lost cancellation: %v", err)
 	}
 }
+
+func TestObservedConnectionCounterFields(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields string
+		want         bool
+	}{
+		{"zero is available", `,"id":"a","upload":0,"download":0`, true},
+		{"positive", `,"id":"a","upload":1024,"download":4096`, true},
+		{"old core omits counters", `,"id":"a"`, false},
+		{"partial counters", `,"id":"a","upload":0`, false},
+		{"null counters", `,"id":"a","upload":null,"download":0`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &http.Client{Transport: connectionRoundTrip(func(*http.Request) (*http.Response, error) {
+				body := `{"connections":[{"metadata":{"host":"example.com"}` + tc.fields + `}]}`
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			result, err := observedConnectionDomains(context.Background(), client)
+			if err != nil || len(result) != 1 {
+				t.Fatalf("read: %v", err)
+			}
+			if (result[0].Traffic != nil) != tc.want {
+				t.Fatal("missing counters treated as zero")
+			}
+			if tc.want && (result[0].Traffic.ID != "a" || result[0].Traffic.SampledAt <= 0) {
+				t.Fatal("missing session or timestamp")
+			}
+		})
+	}
+}

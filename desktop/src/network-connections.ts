@@ -1,4 +1,5 @@
 import type { NetworkApp } from "./api";
+import { measureActivity, type ActivityReport, type ActivityPhase } from "./connection-activity";
 import {
   connectionKind,
   connectionMeaning,
@@ -71,14 +72,30 @@ export interface ConnectionsState {
   pending: boolean;
   receivedAt: Date | null;
   error: string;
+  activity: ActivityReport | null;
+  measurement: ActivityPhase | null;
+  notice: string;
 }
 
 /** A failed scan preserves the last snapshot and its original timestamp. */
 export class ConnectionsController {
-  private state: ConnectionsState = { apps: null, pending: false, receivedAt: null, error: "" };
+  private state: ConnectionsState = {
+    apps: null,
+    pending: false,
+    receivedAt: null,
+    error: "",
+    activity: null,
+    measurement: null,
+    notice: "",
+  };
+  private generation = 0;
+  private abort: AbortController | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private finishWait: (() => void) | null = null;
+  private previous: ConnectionsState | null = null;
 
   constructor(
-    private readonly scan: () => Promise<NetworkApp[] | null>,
+    private readonly scan: (signal?: AbortSignal) => Promise<NetworkApp[] | null>,
     private readonly changed: (state: ConnectionsState) => void,
   ) {}
 
@@ -88,7 +105,13 @@ export class ConnectionsController {
     this.changed(this.state);
     try {
       const apps = await this.scan();
-      this.state = { ...this.state, apps: apps ?? [], receivedAt: new Date() };
+      this.state = {
+        ...this.state,
+        apps: apps ?? [],
+        receivedAt: new Date(),
+        activity: null,
+        notice: "",
+      };
     } catch (error) {
       this.state = {
         ...this.state,
@@ -98,5 +121,86 @@ export class ConnectionsController {
       this.state = { ...this.state, pending: false };
       this.changed(this.state);
     }
+  }
+
+  async measure(seconds: number): Promise<void> {
+    if (this.state.pending || ![5, 10, 30].includes(seconds)) return;
+    const generation = ++this.generation;
+    const previous = this.state;
+    this.previous = previous;
+    const abort = new AbortController();
+    this.abort = abort;
+    this.state = {
+      ...previous,
+      activity: null,
+      pending: true,
+      measurement: { seconds, phase: "starting" },
+      error: "",
+      notice: "",
+    };
+    this.changed(this.state);
+    try {
+      const first = (await this.scan(abort.signal)) ?? [];
+      if (generation !== this.generation) return;
+      this.state = { ...this.state, measurement: { seconds, phase: "waiting" } };
+      this.changed(this.state);
+      await new Promise<void>((resolve) => {
+        this.finishWait = resolve;
+        this.timer = setTimeout(resolve, seconds * 1000);
+      });
+      if (generation !== this.generation) return;
+      this.state = { ...this.state, measurement: { seconds, phase: "finishing" } };
+      this.changed(this.state);
+      const last = (await this.scan(abort.signal)) ?? [];
+      if (generation !== this.generation) return;
+      this.state = {
+        ...this.state,
+        apps: last,
+        activity: measureActivity(first, last, seconds),
+        receivedAt: new Date(),
+      };
+    } catch (error) {
+      if (generation !== this.generation) return;
+      this.state = {
+        ...previous,
+        pending: true,
+        measurement: this.state.measurement,
+        notice: "Не удалось завершить замер",
+        error: error instanceof Error ? error.message : "Не удалось измерить активность",
+      };
+    } finally {
+      if (generation === this.generation) {
+        this.clearWait();
+        this.abort = null;
+        this.previous = null;
+        this.state = { ...this.state, pending: false, measurement: null };
+        this.changed(this.state);
+      }
+    }
+  }
+
+  cancelMeasurement(): void {
+    if (!this.state.measurement) return;
+    this.generation++;
+    this.abort?.abort();
+    this.abort = null;
+    this.clearWait();
+    this.state = {
+      ...this.previous!,
+      pending: false,
+      measurement: null,
+      notice: this.previous!.activity
+        ? "Измерение отменено · показан предыдущий результат"
+        : "Измерение отменено",
+    };
+    this.previous = null;
+    this.changed(this.state);
+  }
+
+  private clearWait(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.finishWait?.();
+    this.finishWait = null;
   }
 }

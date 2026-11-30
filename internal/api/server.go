@@ -1428,6 +1428,7 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
 		client := &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 		if observed, readErr := observedConnectionDomains(r.Context(), client); readErr == nil {
 			apps.AttachObservedDomains(list, observed)
+			apps.AttachObservedTraffic(list, observed)
 		}
 	}
 	writeJSON(w, list)

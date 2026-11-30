@@ -1,5 +1,11 @@
 import { api, type NetworkApp, type RoutePath } from "./api";
 import { appRouteOptions, appRouteAvailability, appRuleRoutes } from "./app-rules";
+import {
+  activityKey,
+  activityStatus,
+  activitySummary,
+  socketActivityText,
+} from "./connection-activity";
 import { escapeHtml } from "./ui-labels";
 import {
   addressMeaning,
@@ -17,7 +23,15 @@ import {
 
 export class NetworkConnectionsView {
   private readonly controller: ConnectionsController;
-  private state: ConnectionsState = { apps: null, pending: false, receivedAt: null, error: "" };
+  private state: ConnectionsState = {
+    apps: null,
+    pending: false,
+    receivedAt: null,
+    error: "",
+    activity: null,
+    measurement: null,
+    notice: "",
+  };
   private readonly expanded = new Set<number>();
   private readonly pendingRules = new Set<string>();
   private filtered = false;
@@ -29,7 +43,7 @@ export class NetworkConnectionsView {
     private readonly root: HTMLElement,
     private readonly notify: (message: string, error?: boolean) => void,
     private readonly onRuleChanged: () => Promise<unknown>,
-    scan = () => api<NetworkApp[]>("/api/apps"),
+    scan = (signal?: AbortSignal) => api<NetworkApp[]>("/api/apps", { signal }),
     private readonly saveRoute = (name: string, path: RoutePath) =>
       api("/api/rules", {
         method: "POST",
@@ -43,6 +57,26 @@ export class NetworkConnectionsView {
     this.root
       .querySelector<HTMLButtonElement>("#btn-scan-apps")!
       .addEventListener("click", () => void this.controller.refresh());
+    this.root
+      .querySelector<HTMLButtonElement>("#btn-measure-connections")!
+      .addEventListener(
+        "click",
+        () =>
+          void this.controller.measure(
+            Number(
+              this.root.querySelector<HTMLSelectElement>("#connections-measure-window")!.value,
+            ),
+          ),
+      );
+    this.root
+      .querySelector<HTMLButtonElement>("#btn-cancel-measure")!
+      .addEventListener("click", () => this.controller.cancelMeasurement());
+    new MutationObserver(() => {
+      if (!this.root.classList.contains("active")) this.controller.cancelMeasurement();
+    }).observe(this.root, { attributes: true, attributeFilter: ["class"] });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.controller.cancelMeasurement();
+    });
     this.root
       .querySelector<HTMLInputElement>("#connections-search")!
       .addEventListener("input", () => this.render());
@@ -83,8 +117,18 @@ export class NetworkConnectionsView {
     const state = this.state;
     const button = this.root.querySelector<HTMLButtonElement>("#btn-scan-apps")!;
     button.disabled = state.pending;
-    button.textContent = state.pending ? "Сканирование…" : "Обновить снимок";
+    button.textContent = state.pending && !state.measurement ? "Сканирование…" : "Обновить снимок";
     button.setAttribute("aria-busy", String(state.pending));
+    const measure = this.root.querySelector<HTMLButtonElement>("#btn-measure-connections")!;
+    measure.disabled = state.pending;
+    measure.setAttribute("aria-busy", String(Boolean(state.measurement)));
+    this.root.querySelector<HTMLSelectElement>("#connections-measure-window")!.disabled =
+      state.pending;
+    this.root
+      .querySelector<HTMLButtonElement>("#btn-cancel-measure")!
+      .classList.toggle("hidden", !state.measurement);
+    this.root.querySelector<HTMLElement>("#connections-measure-status")!.textContent =
+      activityStatus(state);
     const error = this.root.querySelector<HTMLElement>("#connections-error")!;
     error.textContent = state.error
       ? `${state.error}${state.apps ? ". Показан предыдущий снимок." : ""}`
@@ -93,7 +137,9 @@ export class NetworkConnectionsView {
     const status = this.root.querySelector<HTMLElement>("#connections-status")!;
     status.textContent = state.receivedAt
       ? `Снимок получен: ${state.receivedAt.toLocaleTimeString("ru-RU")}`
-      : "Нажмите «Обновить снимок»";
+      : state.measurement
+        ? "Результат появится после завершения замера"
+        : "Нажмите «Обновить снимок»";
     if (state.apps === null) return;
     const apps = filterNetworkApps(state.apps, filters);
     status.textContent += ` · Показано групп: ${apps.length} из ${state.apps.length}`;
@@ -154,6 +200,7 @@ export class NetworkConnectionsView {
           ${socket.domain ? `<div class="connection-domain">Узел: <strong>${escapeHtml(socket.domain)}</strong></div>` : meaning.kind !== "ports" ? '<div class="connection-domain muted">Имя узла не определено</div>' : ""}
           <p>${escapeHtml(meaning.description)}</p>
           ${hint ? `<p class="muted connection-service">${escapeHtml(hint)}</p>` : ""}
+          ${this.state.activity && meaning.kind === "connections" ? `<p class="connection-activity">${escapeHtml(socketActivityText(this.state.activity.sockets.get(activityKey(app, socket))))}</p>` : ""}
         </div>
         <div class="connection-endpoints">
           <div class="connection-address"><span class="muted">На этом компьютере</span><code>${escapeHtml(socket.localAddress)}</code><small>${escapeHtml(addressMeaning(socket.localAddress, true))}</small></div>
@@ -178,6 +225,7 @@ export class NetworkConnectionsView {
     return `<details class="connection-app" data-process-pid="${app.pid}" ${this.filtered || this.expanded.has(app.pid) ? "open" : ""}>
       <summary><span class="connection-name">${escapeHtml(networkAppName(app))}</span><span class="muted">${app.pid > 0 ? `PID ${app.pid}` : "Владелец недоступен"}</span><span class="connection-count">${count}</span></summary>
       <div class="connection-body">
+        ${this.state.activity ? `<p class="connection-activity-summary">${escapeHtml(activitySummary(app, this.state.activity))}</p>` : ""}
         <div class="connection-process"><span class="muted">Файл программы</span><code>${escapeHtml(app.execPath || "Путь процесса недоступен")}</code></div>
         ${ruleEditor}
         ${sockets ? `<ul class="connection-sockets">${rows}</ul>` : '<p class="muted">Подробности сокетов недоступны. Перезапустите приложение через make dev.</p>'}
