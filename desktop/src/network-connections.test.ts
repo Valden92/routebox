@@ -85,6 +85,11 @@ describe("network snapshot filters", () => {
     expect(networkAppName({ ...apps[1], pid: 99 })).toBe("Процесс #99");
     expect(socketState("NEW-STATE")).toBe("NEW-STATE");
   });
+  it("finds the refined SYN-RECV description in text search", () => {
+    const pending = [{ ...apps[0], sockets: [{ ...apps[0].sockets![0], state: "SYN-RECV" }] }];
+    expect(filterNetworkApps(pending, { ...all, query: "согласование tcp" })).toHaveLength(1);
+    expect(filterNetworkApps(pending, { ...all, query: "SYN-RECV" })).toHaveLength(1);
+  });
   it("handles old API snapshots without inventing details", () => {
     const old = { pid: 1, processName: "old", connections: 3 };
     expect(filterNetworkApps([old], all)).toEqual([old]);
@@ -279,5 +284,47 @@ describe("activity measurement lifecycle", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("initiation across scans", () => {
+  it("observes the first activity snapshot even before the final snapshot is rendered", async () => {
+    vi.useFakeTimers();
+    try {
+      const start = {
+        ...apps[0],
+        sockets: [{ ...apps[0].sockets![0], socketId: "abc", state: "SYN-SENT" }],
+      };
+      const end = { ...start, sockets: [{ ...start.sockets[0], state: "ESTAB" }] };
+      const scan = vi.fn().mockResolvedValueOnce([start]).mockResolvedValueOnce([end]);
+      let state: ConnectionsState | undefined;
+      const c = new ConnectionsController(scan, (next) => (state = next));
+      const running = c.measure(5);
+      await vi.advanceTimersByTimeAsync(5000);
+      await running;
+      expect([...state!.origins.values()][0].local).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("retains prior evidence after a refresh failure without using stale new data", async () => {
+    const start = {
+      ...apps[0],
+      sockets: [{ ...apps[0].sockets![0], socketId: "abc", state: "SYN-SENT" }],
+    };
+    const end = { ...start, sockets: [{ ...start.sockets[0], state: "ESTAB" }] };
+    const scan = vi
+      .fn()
+      .mockResolvedValueOnce([start])
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce([end]);
+    let state: ConnectionsState | undefined;
+    const c = new ConnectionsController(scan, (next) => (state = next));
+    await c.refresh();
+    const before = state!.origins;
+    await c.refresh();
+    expect(state!.origins).toBe(before);
+    await c.refresh();
+    expect([...state!.origins.values()][0].local).toBe(true);
   });
 });

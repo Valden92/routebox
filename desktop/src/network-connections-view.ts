@@ -7,6 +7,7 @@ import {
   socketActivityText,
 } from "./connection-activity";
 import { escapeHtml } from "./ui-labels";
+import { initiationInfo, maintenanceInfo, observationKey } from "./connection-observation";
 import {
   addressMeaning,
   connectionCounts,
@@ -31,6 +32,7 @@ export class NetworkConnectionsView {
     activity: null,
     measurement: null,
     notice: "",
+    origins: new Map(),
   };
   private readonly expanded = new Set<number>();
   private readonly pendingRules = new Set<string>();
@@ -38,6 +40,7 @@ export class NetworkConnectionsView {
   private readonly openEditors = new Set<string>();
   private readonly savedRules = new Map<string, RoutePath>();
   private readonly selectedRoutes = new Map<string, RoutePath>();
+  private readonly openObservations = new Set<string>();
 
   constructor(
     private readonly root: HTMLElement,
@@ -90,6 +93,16 @@ export class NetworkConnectionsView {
 
   private render() {
     const list = this.root.querySelector<HTMLElement>("#apps-list")!;
+    for (const details of list.querySelectorAll<HTMLDetailsElement>("[data-observation-key]")) {
+      const key = details.dataset.observationKey!;
+      if (details.open) this.openObservations.add(key);
+      else this.openObservations.delete(key);
+    }
+    const currentKeys = new Set(
+      this.state.apps?.flatMap((app) => app.sockets?.map(observationKey) ?? []) ?? [],
+    );
+    for (const key of this.openObservations)
+      if (!currentKeys.has(key)) this.openObservations.delete(key);
     for (const editor of list.querySelectorAll<HTMLDetailsElement>("[data-route-editor]")) {
       const name = editor.dataset.routeEditor!;
       if (editor.open) this.openEditors.add(name);
@@ -194,11 +207,19 @@ export class NetworkConnectionsView {
         ?.map((socket) => {
           const meaning = connectionMeaning(socket);
           const hint = serviceHint(socket);
+          const key = observationKey(socket);
+          const origin = this.state.origins.get(key) ?? initiationInfo(socket);
+          const support = maintenanceInfo(socket);
+          const observation = `<details class="connection-observation connection-route-editor" data-observation-key="${escapeHtml(key)}" ${this.openObservations.has(key) ? "open" : ""}>
+            <summary>Инициатор: ${escapeHtml(origin.label)} · ОС: ${escapeHtml(support.label)}</summary>
+            <div class="connection-observation-body"><p>${escapeHtml(origin.reason)}</p><p>${escapeHtml(support.reason)}</p></div>
+          </details>`;
           return `<li class="connection-row">
         <div class="connection-explanation">
           <div class="connection-heading"><strong>${escapeHtml(meaning.title)}</strong><span class="muted">${escapeHtml(socket.protocol.toUpperCase())} · ${escapeHtml(socket.state)}</span></div>
           ${socket.domain ? `<div class="connection-domain">Узел: <strong>${escapeHtml(socket.domain)}</strong></div>` : meaning.kind !== "ports" ? '<div class="connection-domain muted">Имя узла не определено</div>' : ""}
           <p>${escapeHtml(meaning.description)}</p>
+          ${observation}
           ${hint ? `<p class="muted connection-service">${escapeHtml(hint)}</p>` : ""}
           ${this.state.activity && meaning.kind === "connections" ? `<p class="connection-activity">${escapeHtml(socketActivityText(this.state.activity.sockets.get(activityKey(app, socket))))}</p>` : ""}
         </div>

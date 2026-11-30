@@ -1,4 +1,5 @@
 import type { NetworkApp } from "./api";
+import { ConnectionObservations, type Initiation } from "./connection-observation";
 import { measureActivity, type ActivityReport, type ActivityPhase } from "./connection-activity";
 import {
   connectionKind,
@@ -75,6 +76,7 @@ export interface ConnectionsState {
   activity: ActivityReport | null;
   measurement: ActivityPhase | null;
   notice: string;
+  origins: Map<string, Initiation>;
 }
 
 /** A failed scan preserves the last snapshot and its original timestamp. */
@@ -87,7 +89,9 @@ export class ConnectionsController {
     activity: null,
     measurement: null,
     notice: "",
+    origins: new Map(),
   };
+  private readonly observations = new ConnectionObservations();
   private generation = 0;
   private abort: AbortController | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -105,9 +109,11 @@ export class ConnectionsController {
     this.changed(this.state);
     try {
       const apps = await this.scan();
+      const values = apps ?? [];
       this.state = {
         ...this.state,
-        apps: apps ?? [],
+        origins: this.observations.capture(values),
+        apps: values,
         receivedAt: new Date(),
         activity: null,
         notice: "",
@@ -142,6 +148,7 @@ export class ConnectionsController {
     try {
       const first = (await this.scan(abort.signal)) ?? [];
       if (generation !== this.generation) return;
+      this.observations.capture(first);
       this.state = { ...this.state, measurement: { seconds, phase: "waiting" } };
       this.changed(this.state);
       await new Promise<void>((resolve) => {
@@ -156,6 +163,7 @@ export class ConnectionsController {
       this.state = {
         ...this.state,
         apps: last,
+        origins: this.observations.capture(last),
         activity: measureActivity(first, last, seconds),
         receivedAt: new Date(),
       };

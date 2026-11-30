@@ -117,6 +117,11 @@ export type RuleAction = RoutePath | "block";
 
 export interface NetworkSocket {
   domain?: string;
+  socketId?: string;
+  tcpTimer?: {
+    kind: "keepalive" | "on" | "timewait" | "persist" | "delack" | "unknown";
+    expires: string;
+  };
   traffic?: { id: string; upload: number; download: number; sampledAt: number };
   protocol: "tcp" | "udp";
   state: string;
