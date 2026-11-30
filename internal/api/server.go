@@ -1173,6 +1173,10 @@ func (s *Server) addRule(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
+	if req.ProcessName != "" && req.Path != config.RouteDirect && req.Path != config.RouteWork && req.Path != config.RoutePersonal {
+		http.Error(w, "для приложения выберите обычную сеть, системный или личный VPN", http.StatusBadRequest)
+		return
+	}
 	if req.Path == config.RouteBlock {
 		if req.ProcessName != "" {
 			http.Error(w, "запрет пока доступен только для доменных правил", http.StatusBadRequest)
@@ -1189,6 +1193,19 @@ func (s *Server) addRule(w http.ResponseWriter, r *http.Request) {
 	status := "created"
 	err := s.Store.Update(func(st *config.Settings) {
 		if req.ProcessName != "" {
+			for i, existing := range st.AppRules {
+				if existing.ProcessName != req.ProcessName || existing.ExecPath != "" {
+					continue
+				}
+				id = existing.ID
+				status = "updated"
+				if existing.Path == req.Path && existing.Enabled {
+					status = "unchanged"
+				}
+				st.AppRules[i].Path = req.Path
+				st.AppRules[i].Enabled = true
+				return
+			}
 			st.AppRules = append(st.AppRules, config.AppRule{
 				ID: id, ProcessName: req.ProcessName, Path: req.Path, Enabled: true,
 			})
@@ -1404,6 +1421,14 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
+	}
+	if s.SingBox.Running() {
+		transport := &http.Transport{Proxy: nil}
+		defer transport.CloseIdleConnections()
+		client := &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+		if observed, readErr := observedConnectionDomains(r.Context(), client); readErr == nil {
+			apps.AttachObservedDomains(list, observed)
+		}
 	}
 	writeJSON(w, list)
 }

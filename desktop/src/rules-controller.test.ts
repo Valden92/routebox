@@ -28,6 +28,7 @@ function fixture() {
     load: vi.fn<() => Promise<RulesResponse>>().mockResolvedValue(data()),
     add: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
     remove: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
+    update: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
     clear: vi.fn<() => Promise<{ deleted: number }>>().mockResolvedValue({ deleted: 2 }),
   };
   const changed = vi.fn<(view: RulesView) => void>();
@@ -332,5 +333,87 @@ describe("bulk rule cleanup", () => {
     await Promise.all([poll, clearing]);
     expect(f.view().data!.domains).toEqual([]);
     expect(f.transport.load).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("application rule mutations", () => {
+  const app = { id: "app", processName: "Fixture", path: "personal" as const, enabled: true };
+  const saved = { ...data(), apps: [app] };
+  it("hides app deletion immediately, resists old polls and preserves domains", async () => {
+    const f = fixture();
+    f.transport.load.mockResolvedValue(saved);
+    await f.controller.refresh();
+    const request = deferred<unknown>();
+    f.transport.remove.mockReturnValueOnce(request.promise);
+    const removing = f.controller.remove(app.id);
+    expect(f.view().data!.apps).toEqual([]);
+    expect(f.view().data!.domains).toEqual(saved.domains);
+    await f.controller.refresh();
+    expect(f.view().data!.apps).toEqual([]);
+    f.transport.load.mockRejectedValueOnce(new Error("offline"));
+    request.resolve({});
+    await removing;
+    expect(f.view().data!.apps).toEqual([]);
+  });
+  it("restores an app after a failed deletion", async () => {
+    const f = fixture();
+    f.transport.load.mockResolvedValue(saved);
+    await f.controller.refresh();
+    f.transport.remove.mockRejectedValueOnce(new Error("offline"));
+    await expect(f.controller.remove(app.id)).rejects.toThrow("offline");
+    expect(f.view().data!.apps).toEqual([app]);
+  });
+  it("keeps an app removed when saving succeeded but apply failed", async () => {
+    const f = fixture();
+    f.transport.load.mockResolvedValue(saved);
+    await f.controller.refresh();
+    f.transport.remove.mockRejectedValueOnce(new ApiError(500, "reapply_failed", "cannot apply"));
+    f.transport.load.mockRejectedValueOnce(new Error("offline"));
+    await expect(f.controller.remove(app.id)).rejects.toThrow("cannot apply");
+    expect(f.view().data!.apps).toEqual([]);
+  });
+  it("shows pending route, locks conflicting actions and retains an acknowledged edit if refresh fails", async () => {
+    const f = fixture();
+    f.transport.load.mockResolvedValue(saved);
+    await f.controller.refresh();
+    const request = deferred<unknown>();
+    f.transport.update.mockReturnValueOnce(request.promise);
+    const updating = f.controller.updateApp(app.id, { path: "direct" });
+    expect(f.view().updating).toEqual([app.id]);
+    expect(f.view().data!.apps[0].path).toBe("direct");
+    expect(await f.controller.updateApp(app.id, { enabled: false })).toBe(false);
+    expect(await f.controller.remove(app.id)).toBe(false);
+    expect(await f.controller.clear("manual", [first.id])).toBe(false);
+    await f.controller.refresh();
+    expect(f.view().data!.apps[0].path).toBe("direct");
+    f.transport.load.mockRejectedValueOnce(new Error("offline"));
+    request.resolve({});
+    expect(await updating).toBe(true);
+    expect(f.view().updating).toEqual([]);
+    expect(f.view().data!.apps[0].path).toBe("direct");
+    expect(f.view().data!.domains).toEqual(saved.domains);
+  });
+  it("rolls back an ordinary failed edit and releases the controls", async () => {
+    const f = fixture();
+    f.transport.load.mockResolvedValue(saved);
+    await f.controller.refresh();
+    f.transport.update.mockRejectedValueOnce(new Error("write failed"));
+    await expect(f.controller.updateApp(app.id, { enabled: false })).rejects.toThrow(
+      "write failed",
+    );
+    expect(f.view().data!.apps).toEqual([app]);
+    expect(f.view().updating).toEqual([]);
+  });
+  it("retains a persisted edit when reapply and reconciliation both fail", async () => {
+    const f = fixture();
+    f.transport.load.mockResolvedValue(saved);
+    await f.controller.refresh();
+    f.transport.update.mockRejectedValueOnce(new ApiError(500, "reapply_failed", "cannot apply"));
+    f.transport.load.mockRejectedValueOnce(new Error("offline"));
+    await expect(f.controller.updateApp(app.id, { enabled: false })).rejects.toThrow(
+      "cannot apply",
+    );
+    expect(f.view().data!.apps[0].enabled).toBe(false);
+    expect(f.view().updating).toEqual([]);
   });
 });

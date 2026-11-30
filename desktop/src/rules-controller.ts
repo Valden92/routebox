@@ -1,4 +1,10 @@
-import { ApiError, type RuleAction, type RulesResponse, type RuleAdditionStatus } from "./api";
+import {
+  ApiError,
+  type RuleAction,
+  type RoutePath,
+  type RulesResponse,
+  type RuleAdditionStatus,
+} from "./api";
 
 import type { RuleSource } from "./rules-groups";
 
@@ -12,12 +18,19 @@ export interface RulesView {
   adding: boolean;
   deleting: number;
   clearing: RuleSource | null;
+  updating: string[];
+}
+
+export interface RuleUpdate {
+  path?: RoutePath;
+  enabled?: boolean;
 }
 
 interface RulesTransport {
   load(): Promise<RulesResponse>;
   add(rule: NewRule): Promise<unknown>;
   remove(id: string): Promise<unknown>;
+  update?(id: string, patch: RuleUpdate): Promise<unknown>;
   clear?(source: RuleSource, ids: string[]): Promise<{ deleted: number }>;
 }
 
@@ -26,6 +39,7 @@ export class RulesController {
   private data: RulesResponse | null = null;
   private adding = false;
   private deleting = new Set<string>();
+  private updating = new Map<string, RuleUpdate>();
   private clearing: RuleSource | null = null;
   private revision = 0;
   private loading: Promise<void> | null = null;
@@ -41,10 +55,14 @@ export class RulesController {
       data: this.data && {
         ...this.data,
         domains: this.data.domains.filter((rule) => !this.deleting.has(rule.id)),
+        apps: this.data.apps
+          .filter((rule) => !this.deleting.has(rule.id))
+          .map((rule) => ({ ...rule, ...this.updating.get(rule.id) })),
       },
       adding: this.adding,
       deleting: this.deleting.size,
       clearing: this.clearing,
+      updating: [...this.updating.keys()],
     });
   }
 
@@ -98,7 +116,7 @@ export class RulesController {
   }
 
   async remove(id: string): Promise<boolean> {
-    if (this.clearing || this.deleting.has(id)) return false;
+    if (this.clearing || this.deleting.has(id) || this.updating.has(id)) return false;
     this.deleting.add(id);
     this.revision++;
     this.emit();
@@ -121,8 +139,40 @@ export class RulesController {
     }
   }
 
+  async updateApp(id: string, patch: RuleUpdate): Promise<boolean> {
+    if (this.clearing || this.deleting.has(id) || this.updating.has(id)) return false;
+    if (!this.transport.update) throw new Error("Изменение правил недоступно");
+    this.updating.set(id, patch);
+    this.revision++;
+    this.emit();
+    const remember = () => {
+      if (this.data)
+        this.data = {
+          ...this.data,
+          apps: this.data.apps.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)),
+        };
+    };
+    try {
+      await this.transport.update(id, patch);
+      this.revision++;
+      remember();
+      await this.refresh(true).catch(() => {});
+      return true;
+    } catch (error) {
+      this.revision++;
+      if (error instanceof ApiError && error.code === "reapply_failed") remember();
+      await this.refresh(true).catch(() => {});
+      throw error;
+    } finally {
+      this.updating.delete(id);
+      this.revision++;
+      this.emit();
+    }
+  }
+
   async clear(source: RuleSource, ids: string[]): Promise<number | false> {
-    if (this.clearing || this.adding || this.deleting.size || !ids.length) return false;
+    if (this.clearing || this.adding || this.deleting.size || this.updating.size || !ids.length)
+      return false;
     if (!this.transport.clear) throw new Error("Очистка правил недоступна");
     const selected = new Set(ids);
     this.clearing = source;
@@ -154,7 +204,11 @@ export class RulesController {
 
   private forget(id: string): void {
     if (this.data) {
-      this.data = { ...this.data, domains: this.data.domains.filter((rule) => rule.id !== id) };
+      this.data = {
+        ...this.data,
+        domains: this.data.domains.filter((rule) => rule.id !== id),
+        apps: this.data.apps.filter((rule) => rule.id !== id),
+      };
     }
   }
 }

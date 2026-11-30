@@ -24,7 +24,7 @@
           <button class="tab active" data-tab="dashboard">Обзор</button>
           <button class="tab" data-tab="subscriptions">Подписки</button>
           <button class="tab" data-tab="rules">Правила</button>
-          <button class="tab" data-tab="apps">Приложения</button>
+          <button class="tab" data-tab="apps">Сетевые соединения</button>
           <button class="tab" data-tab="probe">Проверка сайта</button>
         </nav>
       </header>
@@ -214,7 +214,7 @@
             <input
               id="rules-search"
               type="search"
-              placeholder="Поиск правил: telegram, yandex, ptsecurity…"
+              placeholder="Поиск правил: домен или приложение…"
               autocomplete="off"
             />
             <select id="rules-path-filter" aria-label="Фильтр по маршруту">
@@ -235,12 +235,55 @@
             Группировка по доменам — для удобства; каждое правило действует самостоятельно.
           </p>
           <div id="rules-groups"></div>
+          <details id="app-rules-section" class="rules-section" open>
+            <summary>
+              <span>Правила приложений</span
+              ><span id="app-rules-count" class="rules-group-count"></span>
+            </summary>
+            <div class="rules-section-body">
+              <p class="muted app-rules-hint">
+                Сохранены независимо от того, запущено ли приложение. Доменные правила и запреты
+                имеют приоритет; изменения касаются новых соединений. Создать правило можно во
+                вкладке «Сетевые соединения».
+              </p>
+              <p id="app-rules-empty" class="muted"></p>
+              <ul id="app-rules-list" class="rules-list"></ul>
+            </div>
+          </details>
         </section>
 
         <section id="tab-apps" class="panel">
-          <h3>Приложения с сетью</h3>
-          <button id="btn-scan-apps" class="secondary">Сканировать</button>
-          <ul id="apps-list"></ul>
+          <div class="connections-toolbar">
+            <button id="btn-scan-apps" class="secondary">Обновить снимок</button>
+            <input
+              id="connections-search"
+              type="search"
+              aria-label="Поиск сетевых соединений"
+              placeholder="Приложение, PID, домен или IP:порт…"
+            />
+            <select id="connections-protocol" aria-label="Фильтр по протоколу">
+              <option value="all">TCP и UDP</option>
+              <option value="tcp">TCP</option>
+              <option value="udp">UDP</option>
+            </select>
+            <select id="connections-kind" aria-label="Фильтр по типу записи">
+              <option value="all">Все записи</option>
+              <option value="connections">Соединения</option>
+              <option value="ports">Открытые порты</option>
+              <option value="closing">Завершение</option>
+            </select>
+          </div>
+          <p id="connections-status" class="muted" role="status" aria-live="polite">
+            Нажмите «Обновить снимок»
+          </p>
+          <p class="muted connections-hint">
+            Здесь видны соединения приложений, открытые для приёма порты и завершённые соединения,
+            которые ещё хранит ОС. Имя узла показывается, если Router BOX наблюдал его для этого
+            соединения; назначение по номеру порта — только подсказка. Скорость и активность обмена
+            этот снимок не измеряет.
+          </p>
+          <p id="connections-error" class="connections-error hidden" role="alert"></p>
+          <div id="apps-list"></div>
         </section>
 
         <section id="tab-probe" class="panel">

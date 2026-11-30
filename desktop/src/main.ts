@@ -44,6 +44,7 @@ import {
 } from "./rules-groups";
 import { ruleClearSnapshot, showRulesClearConfirmation } from "./rules-clear";
 import { RulesGroupsView } from "./rules-groups-view";
+import { appRulesMarkup, filterAppRules } from "./app-rules";
 import { ModalLifecycle } from "./modal-lifecycle";
 import {
   RulesController,
@@ -81,6 +82,7 @@ import {
 } from "./status-ui";
 import { escapeHtml, routerModeHint, routerModeLabel, routerPriorityLabel } from "./ui-labels";
 import { saveRule } from "./rule-mutations";
+import { NetworkConnectionsView } from "./network-connections-view";
 
 const pathLabels: Record<RuleAction, string> = {
   direct: "Без VPN",
@@ -1150,6 +1152,30 @@ function renderRulesList(container: HTMLElement, rules: DomainRule[], emptyText:
 }
 
 function bindRuleControls(root: HTMLElement) {
+  root
+    .querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      "[data-app-rule-path], [data-app-rule-enabled]",
+    )
+    .forEach((control) => {
+      control.addEventListener("change", async () => {
+        const id = control.dataset.appRulePath ?? control.dataset.appRuleEnabled!;
+        const patch =
+          control instanceof HTMLSelectElement
+            ? { path: control.value as RoutePath }
+            : { enabled: control.checked };
+        try {
+          if (await rulesController.updateApp(id, patch)) showToast("Правило приложения обновлено");
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Не удалось изменить правило";
+          showToast(
+            error instanceof ApiError && error.code === "reapply_failed"
+              ? `Правило сохранено, но применить изменения не удалось: ${message}`
+              : message,
+            true,
+          );
+        }
+      });
+    });
   root.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       try {
@@ -1208,13 +1234,23 @@ function renderRules(data: RulesResponse) {
     enabled: el<HTMLSelectElement>("#rules-enabled-filter").value as RulesFilters["enabled"],
   };
   const groups = groupDomainRules(domains, filters);
-  const root = el<HTMLElement>("#rules-groups");
   rulesGroupsView?.render(groups, rulesFilterKey(filters), renderRulesList);
-  bindRuleControls(root);
+  const apps = data.apps ?? [];
+  const matchingApps = filterAppRules(apps, filters);
+  el("#app-rules-list").innerHTML = appRulesMarkup(matchingApps);
+  const emptyApps = el("#app-rules-empty");
+  emptyApps.classList.toggle("hidden", matchingApps.length > 0);
+  emptyApps.textContent = apps.length
+    ? "Нет правил приложений по заданным фильтрам."
+    : "Правил приложений пока нет.";
+  el("#app-rules-count").textContent = rulesFilterKey(filters)
+    ? `${matchingApps.length} из ${apps.length}`
+    : String(apps.length);
+  bindRuleControls(el("#tab-rules"));
   const count = groups.reduce((total, group) => total + group.matched, 0);
   el("#rules-search-status").textContent = rulesFilterKey(filters)
-    ? `Найдено: ${count} из ${domains.length}`
-    : `Всего правил: ${domains.length}`;
+    ? `Домены: ${count} из ${domains.length} · Приложения: ${matchingApps.length} из ${apps.length}`
+    : `Домены: ${domains.length} · Приложения: ${apps.length}`;
 }
 
 function openClearRulesModal(source: RuleSource) {
@@ -1231,6 +1267,7 @@ const rulesController = new RulesController(
     load: () => api<RulesResponse>("/api/rules"),
     add: (rule) => saveRule("/api/rules", "POST", rule),
     remove: (id) => api(`/api/rules/${id}`, { method: "DELETE" }),
+    update: (id, patch) => saveRule(`/api/rules/${id}`, "PUT", patch),
     clear: (source, ids) =>
       api<{ deleted: number }>("/api/rules/clear", {
         method: "POST",
@@ -1248,11 +1285,18 @@ const rulesController = new RulesController(
     }
     setRuleButtonPending(el<HTMLButtonElement>("#btn-add-rule"), view.adding);
     if (view.clearing) el<HTMLButtonElement>("#btn-add-rule").disabled = true;
-    rulesGroupsView?.setBusy(Boolean(view.clearing || view.adding || view.deleting));
-    el("#rules-groups")
-      .querySelectorAll<HTMLInputElement>("[data-rule-path], [data-rule-enabled], [data-del]")
+    rulesGroupsView?.setBusy(
+      Boolean(view.clearing || view.adding || view.deleting || view.updating.length),
+    );
+    el("#tab-rules")
+      .querySelectorAll<HTMLInputElement>(
+        "[data-rule-path], [data-rule-enabled], [data-app-rule-path], [data-app-rule-enabled], [data-del]",
+      )
       .forEach((control) => {
-        control.disabled = Boolean(view.clearing);
+        const id =
+          control.dataset.appRulePath ?? control.dataset.appRuleEnabled ?? control.dataset.del;
+        control.disabled = Boolean(view.clearing || (id && view.updating.includes(id)));
+        control.setAttribute("aria-busy", String(Boolean(id && view.updating.includes(id))));
       });
     el<HTMLFormElement>("#form-add-rule").setAttribute(
       "aria-busy",
@@ -1260,6 +1304,7 @@ const rulesController = new RulesController(
     );
     el("#rules-operation-status").textContent = [
       view.adding ? "Добавляем правило…" : "",
+      view.updating.length ? "Сохраняем правило приложения…" : "",
       view.clearing
         ? `Очищаем ${view.clearing === "auto" ? "автоматические" : "ручные"} правила…`
         : view.deleting
@@ -1589,39 +1634,7 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  el("#btn-scan-apps").addEventListener("click", async () => {
-    const btn = el<HTMLButtonElement>("#btn-scan-apps");
-    (btn as HTMLButtonElement).disabled = true;
-    try {
-      const apps =
-        await api<{ processName: string; connections: number; execPath?: string }[]>("/api/apps");
-      el("#apps-list").innerHTML = apps
-        .slice(0, 40)
-        .map(
-          (a) =>
-            `<li>${escapeHtml(a.processName)} (${a.connections}) <button data-app="${escapeHtml(a.processName)}" class="small">→ личный</button></li>`,
-        )
-        .join("");
-      el("#apps-list")
-        .querySelectorAll("[data-app]")
-        .forEach((b) => {
-          b.addEventListener("click", async () => {
-            await api("/api/rules", {
-              method: "POST",
-              body: JSON.stringify({
-                processName: (b as HTMLButtonElement).dataset.app,
-                path: "personal",
-              }),
-            });
-            loadRules();
-          });
-        });
-    } catch (e) {
-      showToast(e instanceof Error ? e.message : "Ошибка", true);
-    } finally {
-      (btn as HTMLButtonElement).disabled = false;
-    }
-  });
+  new NetworkConnectionsView(el("#tab-apps"), showToast, () => loadRules(true));
 
   el("#form-probe").addEventListener("submit", async (e) => {
     e.preventDefault();
