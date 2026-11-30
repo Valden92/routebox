@@ -40,6 +40,7 @@ type Server struct {
 	Store             *config.Store
 	SingBox           *singbox.Manager
 	configApply       configApplyTracker
+	events            *eventJournal
 	ruleApplies       ruleApplyBatcher
 	router            chi.Router
 	refresh           *refreshScheduler
@@ -124,6 +125,7 @@ func (s *Server) StopRouter() {
 	defer s.autoMu.Unlock()
 	_ = s.SingBox.Stop()
 	singbox.RestoreAfterPersonalVPNOn(s.Store.Get().MainInterface)
+	s.events.append("application_stopped", "stopped")
 }
 
 func (s *Server) requireUnlocked(next http.Handler) http.Handler {
@@ -185,13 +187,20 @@ func (s *Server) shouldStartRouterOnLaunch() bool {
 }
 
 func (s *Server) routes() {
+	s.events = newEventJournal(s.Store.Get().DataDir)
+	s.configApply.events = s.events
+	s.events.append("application_started", "started")
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logger, middleware.Recoverer)
 	r.Use(s.requireUnlocked)
+	r.Use(s.recordEventRequests)
 	r.Get("/api/health", s.health)
 	r.Get("/api/version", s.version)
 	r.Get("/api/status", s.status)
 	r.Get("/api/router/configuration", s.routerConfiguration)
+	r.Get("/api/events", s.listEvents)
+	r.Get("/api/events/export", s.exportEvents)
+	r.Put("/api/events/retention", s.updateEventRetention)
 	r.Get("/api/settings", s.getSettings)
 	r.Put("/api/settings", s.putSettings)
 	r.Post("/api/unlock", s.unlock)

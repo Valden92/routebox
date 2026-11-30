@@ -489,7 +489,9 @@ select optgroup {
 }
 
 .interval-label input[type="number"]::-webkit-outer-spin-button,
-.interval-label input[type="number"]::-webkit-inner-spin-button {
+.interval-label input[type="number"]::-webkit-inner-spin-button,
+#events-retention-limit::-webkit-outer-spin-button,
+#events-retention-limit::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
@@ -1400,4 +1402,117 @@ button.secondary:not(:disabled) {
   .connection-endpoints {
     grid-template-columns: 1fr;
   }
+}
+
+.events-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.events-heading h2 {
+  margin: 0 0 0.4rem;
+}
+.events-heading p {
+  margin: 0;
+}
+.events-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+.events-toolbar input {
+  flex: 1;
+  min-width: 200px;
+}
+.events-toolbar input,
+.events-toolbar select,
+.events-toolbar button {
+  height: 2.5rem;
+  min-height: 0;
+  padding-block: 0;
+}
+/* Reserve the loading label width so polling cannot move the filters. */
+#events-refresh {
+  flex: 0 0 8.5rem;
+}
+
+.events-note {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  max-width: 80ch;
+}
+.events-list {
+  list-style: none;
+  padding: 0;
+  margin: 1.25rem 0;
+}
+.event-row {
+  display: grid;
+  grid-template-columns: 175px minmax(0, 1fr);
+  gap: 1.25rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--border);
+}
+.event-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  color: #9aa0ac;
+  font-size: 0.85rem;
+}
+.event-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.event-content p {
+  margin: 0.4rem 0 0;
+  color: #b4bac6;
+  line-height: 1.5;
+}
+.event-error .event-title strong {
+  color: var(--err);
+}
+@media (max-width: 680px) {
+  .event-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .event-meta {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .events-toolbar select {
+    flex: 1;
+    min-width: 140px;
+  }
+}
+
+#events-retention-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+#events-retention-limit {
+  width: 7rem;
+  height: 2.5rem;
+  padding-block: 0;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+#events-retention-save {
+  flex: 0 0 8.5rem;
+  height: 2.5rem;
+  padding-block: 0;
+}
+.events-retention > p {
+  margin-bottom: 0.5rem;
 }

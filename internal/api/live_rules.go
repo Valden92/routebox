@@ -186,6 +186,15 @@ func (s *Server) publishLiveRules(ctx context.Context, reason string) (bool, err
 }
 
 func (t *configApplyTracker) recordRulePublication(reason, version string, changed bool, err error) {
+	defer func() {
+		outcome := "rules_unchanged"
+		if err != nil {
+			outcome = "rules_failed"
+		} else if changed {
+			outcome = "rules_published"
+		}
+		t.events.append(reason, outcome)
+	}()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := time.Now()
