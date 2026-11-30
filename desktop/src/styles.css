@@ -1433,6 +1433,11 @@ button.secondary:not(:disabled) {
   min-height: 0;
   padding-block: 0;
 }
+/* Reserve the loading label width so polling cannot move the filters. */
+#events-refresh {
+  flex: 0 0 8.5rem;
+}
+
 .events-note {
   font-size: 0.85rem;
   line-height: 1.5;
