@@ -5,14 +5,27 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 // No caller-supplied path or filename; create_new prevents replacing a user file.
 pub fn save(directory: &Path, content: &str) -> Result<PathBuf, String> {
+    save_file(directory, content, "events", "json")
+}
+
+pub fn save_data(directory: &Path, content: &str) -> Result<PathBuf, String> {
+    save_file(directory, content, "backup", "routebox")
+}
+
+fn save_file(
+    directory: &Path,
+    content: &str,
+    prefix: &str,
+    extension: &str,
+) -> Result<PathBuf, String> {
     if content.len() > 16 * 1024 * 1024 {
-        return Err("Журнал слишком большой для экспорта".into());
+        return Err("Файл слишком большой для экспорта".into());
     }
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| "Не удалось определить время экспорта")?
         .as_nanos();
-    let path = directory.join(format!("router-box-events-{stamp}.json"));
+    let path = directory.join(format!("router-box-{prefix}-{stamp}.{extension}"));
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -26,7 +39,7 @@ pub fn save(directory: &Path, content: &str) -> Result<PathBuf, String> {
     if file.write_all(content.as_bytes()).is_err() {
         drop(file);
         let _ = std::fs::remove_file(&path);
-        return Err("Не удалось записать журнал".into());
+        return Err("Не удалось записать файл".into());
     }
     Ok(path)
 }
@@ -49,6 +62,9 @@ mod tests {
         let first = save(&dir, "{\"events\":[]}").unwrap();
         let second = save(&dir, "second").unwrap();
         assert_ne!(first, second);
+        let data = save_data(&dir, "encrypted backup").unwrap();
+        assert_eq!(data.extension().unwrap(), "routebox");
+        assert_eq!(std::fs::read_to_string(data).unwrap(), "encrypted backup");
         assert_eq!(std::fs::read_to_string(&first).unwrap(), "{\"events\":[]}");
         #[cfg(unix)]
         {
@@ -60,7 +76,7 @@ mod tests {
         }
         assert!(save(&dir.join("missing"), "{}").is_err());
         assert!(save(&dir, &"x".repeat(16 * 1024 * 1024 + 1)).is_err());
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

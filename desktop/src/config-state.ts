@@ -24,6 +24,7 @@ const reasons: Record<string, string> = {
   system_vpn_changed: "Изменение режима системного VPN",
   background_learning: "Фоновое обучение правил",
   auto_select: "Автовыбор сервера",
+  data_import: "Импорт данных",
 };
 
 function version(value?: string): string {

@@ -1516,3 +1516,92 @@ button.secondary:not(:disabled) {
 .events-retention > p {
   margin-bottom: 0.5rem;
 }
+
+/* Data transfer keeps input geometry stable while requests are in progress. */
+.transfer-heading {
+  margin-bottom: 1.25rem;
+}
+.transfer-heading h2 {
+  margin-bottom: 0.4rem;
+}
+.transfer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.transfer-card h3,
+.transfer-preview h3 {
+  margin-top: 0;
+}
+.transfer-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+.transfer-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  color: #9ca3af;
+}
+.transfer-card input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.transfer-card form > button {
+  align-self: flex-start;
+}
+.transfer-card .file-picker {
+  min-height: 42px;
+  flex-wrap: wrap;
+}
+.transfer-preview {
+  margin-top: 1.25rem;
+}
+.transfer-change {
+  border-bottom: 1px solid var(--border);
+  padding: 0.8rem 0;
+}
+.transfer-change summary {
+  cursor: pointer;
+}
+.transfer-change summary span {
+  display: block;
+  margin: 0.4rem 0 0 1rem;
+  font-size: 0.9rem;
+}
+.transfer-change ul {
+  max-height: 16rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.transfer-change li {
+  margin: 0.5rem 0;
+}
+.transfer-warning {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.8rem;
+}
+.transfer-backups {
+  margin-top: 1.5rem;
+}
+.transfer-backups ul {
+  list-style: none;
+  padding: 0;
+}
+.transfer-backups li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 0;
+}
+.transfer-footnote {
+  margin-top: 1.5rem;
+  line-height: 1.6;
+}
+@media (max-width: 760px) {
+  .transfer-grid {
+    grid-template-columns: 1fr;
+  }
+}

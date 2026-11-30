@@ -27,6 +27,7 @@
           <button class="tab" data-tab="apps">Сетевые соединения</button>
           <button class="tab" data-tab="probe">Проверка сайта</button>
           <button class="tab" data-tab="events">События</button>
+          <button class="tab" data-tab="data">Перенос данных</button>
         </nav>
       </header>
 
@@ -372,6 +373,96 @@
           </p>
           <p id="events-empty" class="muted" hidden></p>
           <ol id="events-list" class="events-list" aria-label="История событий"></ol>
+        </section>
+
+        <section id="tab-data" class="panel">
+          <div class="transfer-heading">
+            <h2>Перенос данных</h2>
+            <p class="muted">
+              Все правила, подписки, локальные профили и настройки — в одном зашифрованном файле.
+            </p>
+          </div>
+          <div class="transfer-grid">
+            <article class="card transfer-card">
+              <h3>Экспорт</h3>
+              <p class="muted">
+                Копия содержит адреса подписок, пароли и ключи VPN. Задайте пароль для файла и
+                сохраните его: без него копию не открыть.
+              </p>
+              <form id="data-export-form">
+                <label
+                  >Пароль копии<input
+                    id="data-export-password"
+                    type="password"
+                    autocomplete="new-password"
+                    minlength="8"
+                    required
+                    placeholder="Не короче 8 символов"
+                /></label>
+                <label
+                  >Повторите пароль<input
+                    id="data-export-repeat"
+                    type="password"
+                    autocomplete="new-password"
+                    required
+                /></label>
+                <button type="submit">Экспортировать всё</button>
+              </form>
+            </article>
+            <article class="card transfer-card">
+              <h3>Импорт</h3>
+              <p class="muted">
+                Восстановление заменяет текущие данные. Сначала выберите копию и посмотрите
+                изменения — на этом шаге ничего не применяется.
+              </p>
+              <form id="data-import-form">
+                <div class="file-picker">
+                  <input
+                    type="file"
+                    id="data-file"
+                    class="file-picker-input"
+                    accept=".routebox,application/json"
+                  /><button type="button" id="data-file-button" class="secondary">
+                    Выбрать копию</button
+                  ><span id="data-file-name" class="muted file-picker-name">Файл не выбран</span>
+                </div>
+                <label
+                  >Пароль копии<input
+                    id="data-import-password"
+                    type="password"
+                    autocomplete="off"
+                    required
+                /></label>
+                <button type="submit" class="secondary">Проверить изменения</button>
+              </form>
+            </article>
+          </div>
+          <p id="data-status" role="status" aria-live="polite" class="muted"></p>
+          <button id="data-state-retry" class="secondary small">Проверить результат</button>
+          <article id="data-preview" class="card transfer-preview" hidden>
+            <h3>Перед заменой данных</h3>
+            <div id="data-preview-content"></div>
+            <div class="rules-clear-actions">
+              <button id="data-cancel" class="secondary">Отмена</button
+              ><button id="data-apply">Перейти к подтверждению</button>
+            </div>
+          </article>
+          <details class="router-configuration transfer-backups">
+            <summary>Копии перед импортом</summary>
+            <p class="muted">
+              Перед каждой заменой сохраняем прежние данные с паролем импортируемого файла.
+              Последние 10 копий доступны здесь. Для восстановления сохраните копию и выберите её в
+              импорте.
+            </p>
+            <button id="data-backups-refresh" class="secondary small">Обновить список</button>
+            <ul id="data-backups"></ul>
+          </details>
+          <p class="muted transfer-footnote">
+            Переносятся выбор сервера, автоопределение маршрутов, автоподключение, TLS-фрагментация,
+            лимит истории и настройки списка правил. Системные пути, интерфейсы, доступ к API и
+            история событий остаются на этой машине. Состояние включения VPN сохраняется, если в
+            копии есть выбранный сервер.
+          </p>
         </section>
 
         <section id="tab-probe" class="panel">

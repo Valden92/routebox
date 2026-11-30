@@ -80,6 +80,15 @@ fn save_event_export(app: tauri::AppHandle, content: String) -> Result<String, S
     event_export::save(&directory, &content).map(|path| path.to_string_lossy().into_owned())
 }
 
+#[tauri::command]
+fn save_data_export(app: tauri::AppHandle, content: String) -> Result<String, String> {
+    let directory = app
+        .path()
+        .download_dir()
+        .map_err(|_| "Папка «Загрузки» недоступна")?;
+    event_export::save_data(&directory, &content).map(|path| path.to_string_lossy().into_owned())
+}
+
 fn daemon_path() -> PathBuf {
     if cfg!(debug_assertions) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../bin/vpn-router-daemon")
@@ -362,7 +371,11 @@ fn begin_app_shutdown(app: tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![local_api_token, save_event_export])
+        .invoke_handler(tauri::generate_handler![
+            local_api_token,
+            save_event_export,
+            save_data_export
+        ])
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let router = ensure_daemon();

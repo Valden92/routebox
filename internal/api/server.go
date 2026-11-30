@@ -40,6 +40,8 @@ type Server struct {
 	Store             *config.Store
 	SingBox           *singbox.Manager
 	configApply       configApplyTracker
+	transfers         *dataTransfers
+	dataMu            sync.RWMutex
 	events            *eventJournal
 	ruleApplies       ruleApplyBatcher
 	router            chi.Router
@@ -187,11 +189,13 @@ func (s *Server) shouldStartRouterOnLaunch() bool {
 }
 
 func (s *Server) routes() {
+	s.transfers = &dataTransfers{previews: map[string]dataPreviewEntry{}}
 	s.events = newEventJournal(s.Store.Get().DataDir)
 	s.configApply.events = s.events
 	s.events.append("application_started", "started")
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logger, middleware.Recoverer)
+	r.Use(s.serializeDataRequests)
 	r.Use(s.requireUnlocked)
 	r.Use(s.recordEventRequests)
 	r.Get("/api/health", s.health)
@@ -201,6 +205,13 @@ func (s *Server) routes() {
 	r.Get("/api/events", s.listEvents)
 	r.Get("/api/events/export", s.exportEvents)
 	r.Put("/api/events/retention", s.updateEventRetention)
+	r.Post("/api/data/export", s.exportData)
+	r.Post("/api/data/preview", s.previewData)
+	r.Delete("/api/data/preview/{id}", s.cancelDataPreview)
+	r.Post("/api/data/import", s.importData)
+	r.Get("/api/data/state", s.dataState)
+	r.Get("/api/data/backups", s.listDataBackups)
+	r.Get("/api/data/backups/{id}", s.downloadDataBackup)
 	r.Get("/api/settings", s.getSettings)
 	r.Put("/api/settings", s.putSettings)
 	r.Post("/api/unlock", s.unlock)
@@ -471,7 +482,12 @@ func (s *Server) ensureRouterResult(ctx context.Context) (bool, error) {
 }
 
 func (s *Server) ensureRouterLocked(ctx context.Context) (bool, error) {
-	st := s.Store.Get()
+	return s.ensureRouterSettingsLocked(ctx, s.Store.Get(), nil)
+}
+
+// Caller holds autoMu. Imports supply their isolated candidate and commit hook;
+// this method must not read Store while its transaction owns the store mutex.
+func (s *Server) ensureRouterSettingsLocked(ctx context.Context, st config.Settings, commit func() error) (bool, error) {
 	if !singbox.HostReady(st.SingBoxPath) {
 		return false, fmt.Errorf("host_not_ready: выполните make sync")
 	}
@@ -515,6 +531,7 @@ func (s *Server) ensureRouterLocked(ctx context.Context) (bool, error) {
 		}
 		return singbox.ValidateConfigContext(ctx, st.SingBoxPath, candidate)
 	}, routerRuntime{
+		commit:  commit,
 		running: s.SingBox.Running,
 		stop: func() error {
 			runtimeTouched = true
