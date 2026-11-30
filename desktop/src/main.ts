@@ -1,3 +1,4 @@
+import { EventsView } from "./events-view";
 import {
   api,
   ApiError,
@@ -1635,6 +1636,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   new NetworkConnectionsView(el("#tab-apps"), showToast, () => loadRules(true));
+  new EventsView(el("#tab-events"), showToast);
 
   el("#form-probe").addEventListener("submit", async (e) => {
     e.preventDefault();

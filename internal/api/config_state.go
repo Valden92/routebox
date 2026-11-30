@@ -38,6 +38,7 @@ type routerConfigurationState struct {
 }
 
 type configApplyTracker struct {
+	events        *eventJournal
 	mu            sync.RWMutex
 	state         routerConfigurationState
 	appliedKey    [32]byte
@@ -88,6 +89,7 @@ func (t *configApplyTracker) apply(ctx context.Context, st config.Settings, path
 		return prepareErr
 	}, runtime)
 	t.finish(err, routingSettingsKey(st))
+	t.recordApplyEvent(reason)
 	if errors.Is(err, errConfigUnchanged) {
 		return false, nil
 	}

@@ -369,3 +369,22 @@ export interface AutoSelectJobStatus {
 
 /** @deprecated use AutoSelectJobStatus; оставлен для совместимости тестов UI */
 export type AutoSelectResponse = AutoSelectJobStatus;
+
+export type EventKind =
+  "application" | "configuration" | "personal" | "server" | "system" | "rules";
+export interface JournalEvent {
+  id: string;
+  at: string;
+  kind: EventKind;
+  level: "info" | "error";
+  reason: string;
+  outcome: string;
+  title: string;
+  detail: string;
+}
+export interface EventsResponse {
+  version: number;
+  limit: number;
+  events: JournalEvent[];
+  persistenceWarning: boolean;
+}
