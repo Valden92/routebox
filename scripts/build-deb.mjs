@@ -310,6 +310,7 @@ export function buildDeb() {
     const stage = join(work, "debian/router-box");
     const stagedUI = join(stage, "usr/lib/router-box/router-box");
     mkdirSync(dirname(stagedUI), { recursive: true });
+    mkdirSync(join(stage, "DEBIAN"), { recursive: true });
     copyFileSync(ui, stagedUI);
     const shlibs = run("dpkg-shlibdeps", ["-O", `-e${stagedUI}`], {
       cwd: work,
