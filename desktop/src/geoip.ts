@@ -29,8 +29,16 @@ export function geoPolicyFromForm(form: HTMLElement): GeoIPPolicy {
     }),
   };
 }
-export function geoConfirmationHTML(count: number, examples: string[]): string {
-  return `<p>Политика применяется к автоматическому запоминанию и повторным проверкам. Ручные правила сохранятся.</p>${count ? `<p>Будут отключены автоматические правила: <strong>${count}</strong>. Их маршрут запрещён либо география ещё неизвестна.</p><p>${examples.map(escapeHtml).join(", ")}${count > examples.length ? "…" : ""}</p>` : "<p>Отключать существующие правила не потребуется.</p>"}<p class="muted">Отключённые правила сохраняются в списке. Включение обратно — вручную после проверки. Уже открытые соединения сохраняются.</p>`;
+export function geoConfirmationHTML(): string {
+  return '<p>Сохранятся только настройки для дальнейшего автоматического запоминания и выбора новых маршрутов. Существующие правила, их маршруты и включённость не изменятся.</p><p class="muted">Проверка старых правил и восстановление отключённых выполняются отдельными кнопками с отдельным подтверждением.</p>';
+}
+export function geoReviewConfirmationHTML(
+  operation: "apply" | "restore",
+  count: number,
+  unresolved: number,
+  examples: string[],
+): string {
+  return `<p>${operation === "restore" ? "Будут включены только автоматические правила, помеченные как отключённые GeoIP, без совпадающего запрета сохранённой политики" : "Будут отключены только автоматические правила с подтверждённым совпадением страны или зоны"}: <strong>${count}</strong>.</p><p>${examples.map(escapeHtml).join(", ")}${count > examples.length ? "…" : ""}</p><p>Страна неизвестна или определена неполностью у ${unresolved} записей. Неизвестная страна не совпадает ни с одним условием страны; учитываются только подтверждённые совпадения.</p><p class="muted">Ручные правила сохранятся. Отключённые вручную правила и записи без достоверной причины отключения не восстанавливаются. Уже открытые соединения сохраняются.</p>`;
 }
 
 export class GeoIPSettingsView {
@@ -44,13 +52,14 @@ export class GeoIPSettingsView {
     private readonly request: typeof api = api,
   ) {
     root.innerHTML = `<summary>География автоматических правил</summary><div class="rules-section-body geoip-body">
-    <p class="muted">GeoIP — страна IP-адресов сайта, она может отличаться от страны владельца и зоны .ru. Запрет важнее предпочтения. При неизвестной стране запреты стран сохраняются; предпочтение выбирается только среди доступных разрешённых путей.</p>
+    <p class="muted">Сохранение географической политики не меняет существующие правила.</p>
+    <p class="muted">GeoIP — страна IP-адресов сайта, она может отличаться от страны владельца и зоны .ru. Запрет важнее предпочтения. Неизвестная страна не совпадает с условиями стран; предпочтение выбирается только среди доступных разрешённых путей.</p>
     <p id="geoip-database" class="muted" role="status">Читаем состояние базы…</p>
     <p class="muted"><a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a> · Country Lite, CC BY 4.0. База обновляется только по кнопке; сайты в DB-IP не отправляются. Используется обычное DNS-разрешение. База старше 93 дней считается устаревшей.</p>
     <button type="button" class="secondary small" data-geo-download>Обновить базу стран</button>
     <form data-geo-form><label class="check-label"><input type="checkbox" data-geo-enabled disabled> Ограничивать автоматические правила по географии</label>
     <div data-geo-rows></div><div class="geoip-actions"><button type="button" class="secondary small" data-geo-add disabled>Добавить условие</button><button type="submit" data-geo-save disabled>Предпросмотр и сохранение</button></div></form>
-    <p data-geo-error class="err hidden" role="alert"></p></div>`;
+    <div class="geoip-actions"><button type="button" class="secondary small" data-geo-review="apply" disabled>Проверить существующие правила</button><button type="button" class="secondary small" data-geo-review="restore" disabled>Восстановить отключённые GeoIP</button></div><p data-geo-error class="err hidden" role="alert"></p></div>`;
     root
       .querySelector("[data-geo-add]")!
       .addEventListener("click", () => this.addRow({ country: "RU", forbidden: ["personal"] }));
@@ -61,6 +70,14 @@ export class GeoIPSettingsView {
       event.preventDefault();
       void this.save();
     });
+    root
+      .querySelectorAll<HTMLButtonElement>("[data-geo-review]")
+      .forEach((button) =>
+        button.addEventListener(
+          "click",
+          () => void this.review(button.dataset.geoReview as "apply" | "restore"),
+        ),
+      );
     void this.load();
   }
   async load() {
@@ -83,7 +100,7 @@ export class GeoIPSettingsView {
   private database(info: GeoIPDatabase) {
     this.root.querySelector("#geoip-database")!.textContent = info.ready
       ? `База стран: ${info.provider} · ${info.release}`
-      : `База стран: ${info.reason || "не установлена"}. Запреты при неизвестной стране не снимаются.`;
+      : `База стран: ${info.reason || "не установлена"}. Условия стран не применяются без определения страны.`;
   }
   private error(message: string) {
     const box = this.root.querySelector<HTMLElement>("[data-geo-error]")!;
@@ -154,6 +171,49 @@ export class GeoIPSettingsView {
       this.setBusy(false);
     }
   }
+  private async review(operation: "apply" | "restore") {
+    if (this.busy) return;
+    this.setBusy(true);
+    try {
+      this.error("");
+      const preview = await this.request<{
+        token: string;
+        count: number;
+        unresolved: number;
+        examples: string[];
+      }>("/api/geoip/review", { method: "POST", body: JSON.stringify({ operation }) });
+      if (!preview.count) {
+        this.notify(
+          `Подходящих правил нет. Страна неизвестна или определена неполностью: ${preview.unresolved}. Правила не изменены.`,
+        );
+        return;
+      }
+      if (
+        !(await this.confirm(
+          operation === "restore"
+            ? "Восстановить отключённые GeoIP правила?"
+            : "Применить географию к существующим правилам?",
+          geoReviewConfirmationHTML(operation, preview.count, preview.unresolved, preview.examples),
+          operation === "restore" ? "Восстановить" : "Отключить выбранные",
+        ))
+      )
+        return;
+      const result = await this.request<{ changed: number }>("/api/geoip/review/apply", {
+        method: "POST",
+        body: JSON.stringify({ token: preview.token, confirm: true }),
+      });
+      this.notify(
+        `${operation === "restore" ? "Восстановлено" : "Отключено"} правил: ${result.changed}`,
+      );
+      await this.changed();
+    } catch (error) {
+      this.error(
+        error instanceof Error ? error.message : "Не удалось изменить существующие правила",
+      );
+    } finally {
+      this.setBusy(false);
+    }
+  }
   private async save() {
     if (this.busy) return;
     const policy = geoPolicyFromForm(this.root);
@@ -167,7 +227,7 @@ export class GeoIPSettingsView {
       if (
         !(await this.confirm(
           "Сохранить географическую политику?",
-          geoConfirmationHTML(preview.disabledIds.length, preview.examples),
+          geoConfirmationHTML(),
           "Сохранить",
         ))
       )

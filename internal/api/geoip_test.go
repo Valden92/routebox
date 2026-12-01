@@ -32,7 +32,7 @@ func geoFixture(t *testing.T) *Server {
 }
 
 func TestGeoAutoLearningNeverFallsBackToForbiddenPersonal(t *testing.T) {
-	for _, countries := range [][]string{{"RU"}, {"RU", "US"}, nil} {
+	for _, countries := range [][]string{{"RU"}, {"RU", "US"}} {
 		for _, background := range []bool{false, true} {
 			s := geoFixture(t)
 			s.geoLookup = func(context.Context, string) geoip.Result {
@@ -107,7 +107,7 @@ func geoRequest(t *testing.T, s *Server, method, path string, body any) *httptes
 	return w
 }
 
-func TestGeoPolicyConfirmationDisablesOnlyAutoRulesAndRejectsStalePreview(t *testing.T) {
+func TestGeoPolicyConfirmationOnlySavesSettingsAndRejectsStalePreview(t *testing.T) {
 	s := routingSettingsFixture(t, true)
 	if err := s.Store.Update(func(st *config.Settings) {
 		st.DomainRules = append(st.DomainRules, config.DomainRule{ID: "manual", Pattern: "manual.test", Path: config.RoutePersonal, Source: "manual", Enabled: true})
@@ -117,7 +117,7 @@ func TestGeoPolicyConfirmationDisablesOnlyAutoRulesAndRejectsStalePreview(t *tes
 	p := geoip.Policy{Enabled: true, Rules: []geoip.Rule{{Country: "RU", Forbidden: []string{"personal"}}}}
 	w := geoRequest(t, s, "POST", "/api/geoip/preview", p)
 	var preview geoPreviewResponse
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &preview) != nil || len(preview.DisabledIDs) != 1 {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &preview) != nil || len(preview.DisabledIDs) != 0 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	before := s.Store.Get()
@@ -131,8 +131,8 @@ func TestGeoPolicyConfirmationDisablesOnlyAutoRulesAndRejectsStalePreview(t *tes
 		t.Fatal(w.Code, w.Body.String())
 	}
 	after := s.Store.Get()
-	if after.DomainRules[0].Enabled || !after.DomainRules[1].Enabled || !after.GeoIP.Enabled {
-		t.Fatal("incorrect disable scope")
+	if !reflect.DeepEqual(before.DomainRules, after.DomainRules) || !after.GeoIP.Enabled {
+		t.Fatal("saving policy changed existing rules")
 	}
 	before = after
 	w = geoRequest(t, s, "PUT", "/api/geoip", request)

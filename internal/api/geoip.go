@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/Valden92/routebox/internal/config"
 	"github.com/Valden92/routebox/internal/geoip"
@@ -74,26 +73,11 @@ func geoPolicyPreview(st config.Settings, p geoip.Policy, info geoip.Info) geoPr
 	encoded, _ := json.Marshal(struct {
 		Current  geoip.Policy
 		Proposed geoip.Policy
-		Rules    []config.DomainRule
 		Database geoip.Info
-	}{st.GeoIP, p, st.DomainRules, info})
+	}{st.GeoIP, p, info})
 	sum := sha256.Sum256(encoded)
 	resp := geoPreviewResponse{Token: hex.EncodeToString(sum[:]), DisabledIDs: []string{}, Examples: []string{}}
-	for _, rule := range st.DomainRules {
-		if !rule.Enabled || rule.Source != "auto" {
-			continue
-		}
-		result := geoip.Result{}
-		if rule.GeoIP != nil && info.Ready && rule.GeoIP.Release == info.Release && time.Since(rule.GeoIP.CheckedAt) < 24*time.Hour {
-			result = *rule.GeoIP
-		}
-		if slices.Contains(geoip.Evaluate(p, rule.Pattern, result).Forbidden, string(rule.Path)) {
-			resp.DisabledIDs = append(resp.DisabledIDs, rule.ID)
-			if len(resp.Examples) < 10 {
-				resp.Examples = append(resp.Examples, rule.Pattern)
-			}
-		}
-	}
+
 	return resp
 }
 func (s *Server) geoPreview(w http.ResponseWriter, r *http.Request) {
@@ -137,13 +121,7 @@ func (s *Server) geoSaveSettings(w http.ResponseWriter, r *http.Request) {
 			return errGeoPolicyChanged
 		}
 		st.GeoIP = p
-		for i := range st.DomainRules {
-			if slices.Contains(preview.DisabledIDs, st.DomainRules[i].ID) {
-				st.DomainRules[i].Enabled = false
-				st.DomainRules[i].LastError = "Отключено по подтверждённой географической политике"
-				disabled++
-			}
-		}
+
 		return save(st)
 	})
 	if errors.Is(err, errGeoPolicyChanged) {
@@ -154,11 +132,6 @@ func (s *Server) geoSaveSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, 500, "geoip_save_failed", "Не удалось сохранить географическую политику")
 		return
 	}
-	if disabled > 0 {
-		if _, err = s.reapplyPersonalIfRunning(withApplyReason(r.Context(), "rules_changed")); err != nil {
-			writeJSONError(w, 500, "reapply_failed", "Политика сохранена, но публикация правил не подтверждена; проверьте диагностику")
-			return
-		}
-	}
+
 	writeJSON(w, map[string]any{"status": "saved", "disabled": disabled})
 }

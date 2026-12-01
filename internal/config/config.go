@@ -37,6 +37,7 @@ type DomainRule struct {
 	LastError     string        `json:"lastError,omitempty"`
 	CheckCount    int           `json:"checkCount,omitempty"`
 	GeoIP         *geoip.Result `json:"geoip,omitempty"`
+	GeoIPDisabled bool          `json:"geoipDisabled,omitempty"`
 }
 
 type AppRule struct {

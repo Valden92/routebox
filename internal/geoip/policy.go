@@ -92,8 +92,8 @@ func (r Result) Clone() Result {
 	return r
 }
 
-// Every possible country contributes its restrictions. Missing geography never
-// lifts a country restriction; conflicting preferences fall back to normal order.
+// Only positively identified countries match country rules. Missing geography
+// is not any country; explicit domain-zone rules remain independent.
 func Evaluate(p Policy, host string, result Result) Decision {
 	d := Decision{Forbidden: []string{}}
 	if !p.Enabled {
@@ -109,7 +109,7 @@ func Evaluate(p Policy, host string, result Result) Decision {
 	}
 	for _, r := range p.Rules {
 		matches := r.Zone != "" && strings.HasSuffix(host, "."+r.Zone) || r.Country != "" && slices.Contains(result.Countries, r.Country)
-		if matches || r.Country != "" && !complete {
+		if matches {
 			d.Forbidden = append(d.Forbidden, r.Forbidden...)
 		}
 		if matches && r.Preferred != "" && (r.Zone != "" || complete) {

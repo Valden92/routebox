@@ -55,10 +55,12 @@ type Server struct {
 	autoSelectMu      sync.Mutex // probe jobs share ports and a config file
 	fetchSubscription func(context.Context, string) (subscription.FetchResult, error)
 	// Test fixture; nil uses the production site probe below.
-	siteReport func(context.Context, string) probe.SiteReport
-	geoOnce    sync.Once
-	geoDB      *geoip.Manager
-	geoLookup  func(context.Context, string) geoip.Result
+	siteReport  func(context.Context, string) probe.SiteReport
+	geoOnce     sync.Once
+	geoDB       *geoip.Manager
+	geoLookup   func(context.Context, string) geoip.Result
+	geoReviewMu sync.Mutex
+	geoReviews  map[string]geoReviewEntry
 }
 
 func NewServer(store *config.Store, sb *singbox.Manager) *Server {
@@ -248,6 +250,8 @@ func (s *Server) routes() {
 	r.Post("/api/geoip/database", s.geoUpdateDatabase)
 	r.Post("/api/geoip/preview", s.geoPreview)
 	r.Put("/api/geoip", s.geoSaveSettings)
+	r.Post("/api/geoip/review", s.geoReview)
+	r.Post("/api/geoip/review/apply", s.geoApplyReview)
 	r.Route("/api/rules", func(r chi.Router) {
 		r.Get("/", s.listRules)
 		r.Post("/", s.addRule)
@@ -262,7 +266,7 @@ func (s *Server) routes() {
 	s.router = r
 }
 
-const apiVersion = 10
+const apiVersion = 11
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]string{"status": "ok"})
@@ -288,6 +292,7 @@ func (s *Server) version(w http.ResponseWriter, _ *http.Request) {
 			"connection-rule-controls",
 			"geoip-automation",
 			"application-rules-clear",
+			"geoip-existing-rules-review",
 		},
 	})
 }
@@ -1372,6 +1377,12 @@ func (s *Server) updateRule(w http.ResponseWriter, r *http.Request) {
 			if req.Enabled != nil {
 				st.DomainRules[i].Enabled = *req.Enabled
 			}
+			if req.Path != "" || req.Enabled != nil || req.Pattern != "" {
+				if geoDisabledRule(st.DomainRules[i]) {
+					st.DomainRules[i].LastError = ""
+				}
+				st.DomainRules[i].GeoIPDisabled = false
+			}
 			updated = true
 			return
 		}
@@ -1614,25 +1625,17 @@ func (s *Server) autoLearnHost(ctx context.Context, raw string, allowReapply, ba
 				copyGeo := geo.Clone()
 				cur.DomainRules[idx].GeoIP = &copyGeo
 			}
-			if cur.GeoIP.Enabled && cur.DomainRules[idx].Source == "auto" {
-				if hasBest {
-					if cur.DomainRules[idx].Path != best {
-						cur.DomainRules[idx].Path = best
-						routeChanged = true
-						reapplyNeeded = true
-					}
-					cur.DomainRules[idx].LastSuccessAt = now
-					cur.DomainRules[idx].LastError = ""
-				} else {
-					cur.DomainRules[idx].LastError = resp.Message
-					if slices.Contains(decision.Forbidden, string(cur.DomainRules[idx].Path)) && cur.DomainRules[idx].Enabled {
-						cur.DomainRules[idx].Enabled = false
-						routeChanged = true
-						reapplyNeeded = true
-					}
-				}
+			if !cur.DomainRules[idx].Enabled && geoDisabledRule(cur.DomainRules[idx]) {
 				rule = cur.DomainRules[idx]
 				return
+			}
+			if cur.GeoIP.Enabled && cur.DomainRules[idx].Source == "auto" {
+				if slices.Contains(decision.Forbidden, string(cur.DomainRules[idx].Path)) {
+					resp.Message = "Существующее правило противоречит географии; изменение доступно отдельным действием для существующих правил"
+					cur.DomainRules[idx].LastError = resp.Message
+					rule = cur.DomainRules[idx]
+					return
+				}
 			}
 			current := probe.ResultForPath(report, cur.DomainRules[idx].Path)
 			switch {
@@ -1728,11 +1731,9 @@ func (s *Server) passiveLearnWorkHost(raw string) (bool, error) {
 		idx := routing.FindDomainRuleIndex(cur.DomainRules, host)
 		decision := geoip.Evaluate(cur.GeoIP, host, geo)
 		if slices.Contains(decision.Forbidden, "work") || decision.Preferred != "" && decision.Preferred != "work" {
-			if idx >= 0 && cur.DomainRules[idx].Source == "auto" && cur.DomainRules[idx].Enabled && slices.Contains(decision.Forbidden, string(cur.DomainRules[idx].Path)) {
-				cur.DomainRules[idx].Enabled = false
-				cur.DomainRules[idx].LastError = "Маршрут запрещён географической политикой"
-				changed = true
-			}
+			return
+		}
+		if idx >= 0 && !cur.DomainRules[idx].Enabled && geoDisabledRule(cur.DomainRules[idx]) {
 			return
 		}
 		if idx >= 0 {

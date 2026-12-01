@@ -1,16 +1,18 @@
 package transfer_test
 
 import (
+	"testing"
+
 	"github.com/Valden92/routebox/internal/config"
 	"github.com/Valden92/routebox/internal/geoip"
 	"github.com/Valden92/routebox/internal/transfer"
-	"testing"
 )
 
 func TestGeoPolicyTransferAndUntrustedHistoricalCountry(t *testing.T) {
 	st, caches, ui := payloadFixture(t)
-	st.GeoIP = geoip.Policy{Enabled: true, Rules: []geoip.Rule{{Country: "RU", Forbidden: []string{"personal"}}}}
+	st.GeoIP = geoip.Policy{Enabled: true, Rules: []geoip.Rule{{Country: "RU", Forbidden: []string{"personal"}}, {Zone: "ru", Forbidden: []string{"personal"}}}}
 	st.DomainRules = append(st.DomainRules, config.DomainRule{ID: "auto", Pattern: "site.test", Path: config.RoutePersonal, Source: "auto", Enabled: true, GeoIP: &geoip.Result{Complete: true, Countries: []string{"US"}}})
+	st.DomainRules = append(st.DomainRules, config.DomainRule{ID: "zone", Pattern: "site.ru", Path: config.RoutePersonal, Source: "auto", Enabled: true})
 	p, err := transfer.Build(st, caches, ui, 500)
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +30,7 @@ func TestGeoPolicyTransferAndUntrustedHistoricalCountry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !prepared.Settings.GeoIP.Enabled || prepared.Settings.DomainRules[1].Enabled || !prepared.Settings.DomainRules[0].Enabled {
+	if !prepared.Settings.GeoIP.Enabled || !prepared.Settings.DomainRules[1].Enabled || prepared.Settings.DomainRules[2].Enabled || !prepared.Settings.DomainRules[0].Enabled {
 		t.Fatal("transfer bypassed policy or changed manual rule")
 	}
 	p.Preferences.GeoIP.Rules[0].Preferred = "block"
