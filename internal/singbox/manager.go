@@ -484,6 +484,11 @@ func buildRoute(st config.Settings, node *subscription.Node, sysUp bool, workRou
 			rules = append(rules, domainMatchRule(rule.pattern, map[string]any{"action": "reject"}))
 		}
 	}
+	for _, app := range st.AppRules {
+		if app.Enabled && app.Path == config.RouteBlock && app.ProcessName != "" && !routing.ProtectedRouterProcess(app.ProcessName, st) {
+			rules = append(rules, map[string]any{"process_name": []string{app.ProcessName}, "action": "reject"})
+		}
+	}
 	rules = append(rules, map[string]any{"ip_cidr": []string{"127.0.0.0/8"}, "outbound": "direct"})
 	if personalAvailable {
 		rules = append(rules, map[string]any{

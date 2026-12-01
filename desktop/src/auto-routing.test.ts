@@ -84,7 +84,7 @@ describe("background routing setting", () => {
   it("sends only the learning flag, preserving unrelated server settings", async () => {
     const request = vi
       .fn()
-      .mockResolvedValueOnce({ apiVersion: 7 })
+      .mockResolvedValueOnce({ apiVersion: 9 })
       .mockResolvedValueOnce({ autoDetectRouting: true })
       .mockResolvedValueOnce({ autoDetectRouting: false });
     const controller = new AutoRoutingController(

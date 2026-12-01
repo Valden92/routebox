@@ -1,15 +1,17 @@
-import type { AppRule, RoutePath } from "./api";
+import type { AppRule, RuleAction } from "./api";
 import type { RulesFilters } from "./rules-groups";
 import { escapeHtml } from "./ui-labels";
 
-export const appRuleRoutes: { key: RoutePath; title: string }[] = [
+export const appRuleRoutes: { key: RuleAction; title: string }[] = [
   { key: "personal", title: "Личный VPN" },
   { key: "direct", title: "Без VPN" },
   { key: "work", title: "Системный VPN" },
+  { key: "block", title: "Запрет" },
 ];
 
-export function appRouteOptions(selected: RoutePath): string {
+export function appRouteOptions(selected: RuleAction, allowBlock = true): string {
   return appRuleRoutes
+    .filter((route) => allowBlock || route.key !== "block")
     .map(
       ({ key, title }) =>
         `<option value="${key}"${selected === key ? " selected" : ""}>${title}</option>`,
@@ -17,9 +19,11 @@ export function appRouteOptions(selected: RoutePath): string {
     .join("");
 }
 
-export function appRouteAvailability(path: RoutePath): string {
+export function appRouteAvailability(path: RuleAction): string {
   return {
     direct: "Маршрут напрямую через обычную сеть.",
+    block:
+      "Запрет новых соединений приложения через Router BOX. Уже открытые соединения сохраняются.",
     work: "Системный VPN должен быть подключён средствами ОС.",
     personal: "Личный VPN должен быть включён и доступен.",
   }[path];

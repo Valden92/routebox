@@ -299,7 +299,7 @@ export interface AppRule {
   id: string;
   processName: string;
   execPath?: string;
-  path: RoutePath;
+  path: RuleAction;
   enabled: boolean;
 }
 

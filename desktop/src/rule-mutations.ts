@@ -9,7 +9,7 @@ export async function saveRule(
 ) {
   if (body.path === "block") {
     const version = await request<{ apiVersion?: number }>("/api/version");
-    if ((version.apiVersion ?? 0) < 8) {
+    if ((version.apiVersion ?? 0) < 9) {
       throw new Error("Для запрета нужен новый демон. Перезапустите приложение через make dev");
     }
   }

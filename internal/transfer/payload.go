@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Valden92/routebox/internal/config"
+	"github.com/Valden92/routebox/internal/routing"
 	"github.com/Valden92/routebox/internal/subscription"
 )
 
@@ -117,7 +118,7 @@ func Validate(p Payload) error {
 	}
 	apps := map[string]bool{}
 	for _, rule := range p.AppRules {
-		if !ValidID(rule.ID) || apps[rule.ID] || rule.ProcessName == "" || len(rule.ProcessName) > 1024 || len(rule.ExecPath) > 4096 || !validPath(rule.Path, false) {
+		if !ValidID(rule.ID) || apps[rule.ID] || rule.ProcessName == "" || len(rule.ProcessName) > 1024 || len(rule.ExecPath) > 4096 || !validPath(rule.Path, true) {
 			return ErrFormat
 		}
 		apps[rule.ID] = true
@@ -202,6 +203,11 @@ func Prepare(p Payload, target config.Settings) (Prepared, error) {
 	p, err = Decode(body)
 	if err != nil {
 		return Prepared{}, err
+	}
+	for _, rule := range p.AppRules {
+		if rule.Enabled && rule.Path == config.RouteBlock && routing.ProtectedRouterProcess(rule.ProcessName, target) {
+			return Prepared{}, ErrFormat
+		}
 	}
 	result := Prepared{Settings: target, Caches: map[string]subscription.Cache{}, UI: maps.Clone(p.UI), EventHistoryLimit: p.Preferences.EventHistoryLimit}
 	result.Settings.Subscriptions = nil

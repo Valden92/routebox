@@ -13,7 +13,8 @@ export const rulePaths = [
 ] as const;
 export type RuleSource = (typeof ruleSources)[number]["key"];
 type RouteGroupKey = `${RuleSource}-${RuleAction}`;
-export type RuleGroupKey = RuleSource | RouteGroupKey | `${RouteGroupKey}:domain:${string}`;
+export type RuleGroupKey =
+  "apps" | RuleSource | RouteGroupKey | `${RouteGroupKey}:domain:${string}`;
 export interface RulesFilters {
   query: string;
   path: RuleAction | "all";
@@ -50,10 +51,13 @@ export function groupDomainRules(domains: DomainRule[], filters: RulesFilters) {
 export type RulesGroups = ReturnType<typeof groupDomainRules>;
 
 const storageKey = "routebox.rules.disclosure.v1";
-const validKeys: RuleGroupKey[] = ruleSources.flatMap(({ key }) => [
-  key,
-  ...rulePaths.map((path): RuleGroupKey => `${key}-${path.key}`),
-]);
+const validKeys: RuleGroupKey[] = [
+  "apps",
+  ...ruleSources.flatMap(({ key }) => [
+    key,
+    ...rulePaths.map((path): RuleGroupKey => `${key}-${path.key}`),
+  ]),
+];
 function validGroupKey(key: string): key is RuleGroupKey {
   return (
     validKeys.includes(key as RuleGroupKey) ||
@@ -98,7 +102,7 @@ export class RulesDisclosure {
 
   open(key: RuleGroupKey): boolean {
     if (this.filterKey) return this.temporary[key] ?? true;
-    return this.saved[key] ?? !key.includes("-");
+    return this.saved[key] ?? false;
   }
 
   set(key: RuleGroupKey, open: boolean) {

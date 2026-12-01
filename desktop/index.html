@@ -237,16 +237,16 @@
             Группировка по доменам — для удобства; каждое правило действует самостоятельно.
           </p>
           <div id="rules-groups"></div>
-          <details id="app-rules-section" class="rules-section" open>
+          <details id="app-rules-section" class="rules-section" data-rule-group="apps">
             <summary>
               <span>Правила приложений</span
               ><span id="app-rules-count" class="rules-group-count"></span>
             </summary>
             <div class="rules-section-body">
               <p class="muted app-rules-hint">
-                Сохранены независимо от того, запущено ли приложение. Доменные правила и запреты
-                имеют приоритет; изменения касаются новых соединений. Создать правило можно во
-                вкладке «Сетевые соединения».
+                Сохранены независимо от того, запущено ли приложение. Запреты важнее разрешающих
+                правил. Доменные маршруты имеют приоритет над маршрутами приложений; изменения
+                касаются новых соединений. Создать правило можно во вкладке «Сетевые соединения».
               </p>
               <p id="app-rules-empty" class="muted"></p>
               <ul id="app-rules-list" class="rules-list"></ul>
@@ -274,6 +274,15 @@
               <option value="ports">Открытые порты</option>
               <option value="closing">Завершение</option>
             </select>
+          </div>
+          <div class="connections-risk-controls">
+            <label class="check-label"
+              ><input id="connections-risk-only" type="checkbox" /> Только подозрительные</label
+            >
+            <span class="muted"
+              >Локальные признаки — повод проверить соединение. Отсутствие отметки не подтверждает
+              безопасность.</span
+            >
           </div>
           <div class="connections-measure-toolbar">
             <label

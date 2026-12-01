@@ -53,7 +53,7 @@
 - **Polkit/NM:** изменения в `scripts/` требуют bump stamp в `configure-host-inner.sh` (сейчас **v7**: + `vpn-router-netclean` setcap).
 - **API version:** при ломающих изменениях API — увеличить `apiVersion` в `server.go` и типы в `desktop/src/api.ts`.
 
-API v7: производственный HTTP-обработчик в `cmd/daemon/main.go` обязательно
+API v9 (граница доступа с v7): производственный HTTP-обработчик в `cmd/daemon/main.go` обязательно
 обёрнут в `LocalAccess.Handler` (loopback, Origin/Host, Bearer-токен). Не публиковать
 роутер в обход этой границы. `NewTestServer` создаёт обработчики без фоновых задач
 для компонентных тестов; тесты защиты отдельно оборачивают его тем же `LocalAccess`.
@@ -71,3 +71,10 @@ API v7: производственный HTTP-обработчик в `cmd/daemo
 | Автовыбор узла по сайтам | `internal/api/autoselect.go`, `internal/singbox/probeconfig.go`, `desktop/src/autoselect.ts` |
 | Пинг без work VPN | `internal/ping/`, `internal/network/bind_linux.go` |
 | Идеи фич / бэклог | `docs/ROADMAP.md` (приоритеты); детали 3x-ui — `docs/research/3x-ui-client-ideas.md` |
+
+API v9 добавляет действие `block` для правил приложений и подтверждаемый
+`POST /api/connection-rules`. Запрет приложения важнее разрешающих доменных
+маршрутов; защита транспорта самого Router BOX обязательна при сохранении,
+компиляции и переносе настроек. Снятие запрета отключает только выбранное правило
+с проверкой его снимка; прежние маршруты сохраняются. Изменения публикуются
+в локальные rule-set без перезапуска ядра.

@@ -39,7 +39,7 @@ describe("saved application rules", () => {
   it.each(["personal", "direct", "work"] as const)(
     "selects only the requested supported route %s",
     (path) => {
-      const html = appRouteOptions(path);
+      const html = appRouteOptions(path, false);
       expect(html).toContain(`value="${path}" selected`);
       expect(html.match(/ selected/g)).toHaveLength(1);
       expect(html).not.toContain('value="block"');
@@ -56,4 +56,16 @@ describe("saved application rules", () => {
     expect(html).toContain("&lt;img");
     expect(html).toContain("&quot;");
   });
+});
+
+it("offers an explicit application deny while ordinary routing editors can omit it", () => {
+  const html = appRouteOptions("block");
+  expect(html).toContain('value="block" selected');
+  expect(appRouteAvailability("block")).toContain("новых соединений");
+  expect(
+    filterAppRules([{ id: "deny", processName: "browser", path: "block", enabled: true }], {
+      ...all,
+      path: "block",
+    }),
+  ).toHaveLength(1);
 });
