@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Router BOX
+Comment=Route websites and applications through personal or system VPN
+Comment[ru]=Маршрутизация сайтов и приложений через личный или системный VPN
+Exec=router-box
+Icon=router-box
+Terminal=false
+Categories=Network;
+StartupWMClass=router-box

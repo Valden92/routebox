@@ -65,12 +65,13 @@ func TestInitializeStoreEncryptedRestart(t *testing.T) {
 }
 
 func TestInitializeStorePlainAndMissing(t *testing.T) {
+	t.Setenv("VPN_ROUTER_MAIN_IFACE", "first-machine-uplink")
 	dir := t.TempDir()
 	store, err := initializeStore(dir, "127.0.0.1:12345", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if store.IsLocked() || store.Get().APIListen != "127.0.0.1:12345" {
+	if store.IsLocked() || store.Get().APIListen != "127.0.0.1:12345" || store.Get().MainInterface != "first-machine-uplink" {
 		t.Fatal("bad initial settings")
 	}
 	if opErr := store.Update(func(st *config.Settings) { st.MainInterface = "saved-interface" }); opErr != nil {

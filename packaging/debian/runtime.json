@@ -1,0 +1,19 @@
+{
+  "singBoxVersion": "1.14.0-beta.9",
+  "architectures": {
+    "x64": {
+      "deb": "amd64",
+      "go": "amd64",
+      "target": "x86_64-unknown-linux-gnu",
+      "machine": 62,
+      "sha256": "f8bcaaad111a71432025bd950c99ad997d2d16dbbb9aa9afe57c95ed053170b8"
+    },
+    "arm64": {
+      "deb": "arm64",
+      "go": "arm64",
+      "target": "aarch64-unknown-linux-gnu",
+      "machine": 183,
+      "sha256": "ef14df1e0f40c106f402379fa71620022032e95c15f6664440194935a421bc5e"
+    }
+  }
+}

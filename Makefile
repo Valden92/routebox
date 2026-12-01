@@ -103,6 +103,13 @@ stop:
 test-daemon-lifecycle:
 	node --test $(ROOT)/scripts/stop-daemon.test.mjs
 
+.PHONY: deb test-packaging
+deb:
+	node $(ROOT)/scripts/build-deb.mjs
+
+test-packaging:
+	node --test $(ROOT)/scripts/build-deb.test.mjs
+
 restart: stop daemon
 
 desktop: build
@@ -123,7 +130,7 @@ lint-tools:
 
 lint: lint-go lint-ui
 
-test: test-go test-ui test-development test-daemon-lifecycle
+test: test-go test-ui test-development test-daemon-lifecycle test-packaging
 
 test-go:
 	cd $(ROOT) && $(GO) test ./tests/... ./internal/... ./cmd/...
@@ -188,6 +195,7 @@ help:
 	@echo "  make desktop  — только UI"
 	@echo "  make stop     — корректно остановить только свой демон"
 	@echo "  make build    — собрать демон"
+	@echo "  make deb      — собрать установщик в dist/ без установки и запуска"
 	@echo "  make lint     — Go (golangci) + ESLint"
 	@echo "  make lint-rust — clippy (Tauri; тяжёлый, в CI отдельно по paths)"
 	@echo "  make check-fmt — проверка формата (gofmt / Prettier / rustfmt)"

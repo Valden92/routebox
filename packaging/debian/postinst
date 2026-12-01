@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+case "${1:-}" in
+  configure) ;;
+  *) exit 0 ;;
+esac
+core=/usr/lib/router-box/sing-box
+expected=$(cat /usr/lib/router-box/sing-box-version)
+version=$("$core" version)
+first=$(printf '%s\n' "$version" | head -n 1)
+if [ "$first" != "sing-box version $expected" ]; then
+  echo "Router BOX: несовместимая версия комплектного sing-box; переустановите пакет." >&2
+  exit 1
+fi
+setcap cap_net_admin,cap_net_bind_service=ep "$core"
+setcap cap_net_admin=ep /usr/lib/router-box/vpn-router-netclean
+# Reload only configuration; never restart NM or reconnect independent VPNs.
+if nmcli general status >/dev/null 2>&1; then
+  nmcli general reload conf
+fi
+# polkit watches its rules directory; no service restart is necessary.

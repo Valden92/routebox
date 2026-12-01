@@ -140,7 +140,7 @@ type Store struct {
 func DefaultSettings(dataDir string) Settings {
 	return Settings{
 		DataDir:           dataDir,
-		MainInterface:     "wlp0s20f3",
+		MainInterface:     "", // Selected from the target host at first startup.
 		APIListen:         "127.0.0.1:47891",
 		AutoDetectRouting: true,
 		SystemVPN: SystemVPN{
