@@ -9,6 +9,7 @@ import {
   socketActivityText,
 } from "./connection-activity";
 import { escapeHtml } from "./ui-labels";
+import { connectionSignals, connectionRiskMarkup, suspiciousApps } from "./connection-risk";
 import { maintenanceInfo, observationKey } from "./connection-observation";
 import {
   addressMeaning,
@@ -100,6 +101,9 @@ export class NetworkConnectionsView {
     this.root
       .querySelector<HTMLSelectElement>("#connections-kind")!
       .addEventListener("change", () => this.render());
+    this.root
+      .querySelector<HTMLInputElement>("#connections-risk-only")!
+      .addEventListener("change", () => this.render());
   }
 
   private render() {
@@ -135,8 +139,9 @@ export class NetworkConnectionsView {
       kind: this.root.querySelector<HTMLSelectElement>("#connections-kind")!
         .value as ConnectionFilters["kind"],
     };
+    const riskOnly = this.root.querySelector<HTMLInputElement>("#connections-risk-only")!.checked;
     this.filtered = Boolean(
-      filters.query.trim() || filters.protocol !== "all" || filters.kind !== "all",
+      filters.query.trim() || filters.protocol !== "all" || filters.kind !== "all" || riskOnly,
     );
     const state = this.state;
     const button = this.root.querySelector<HTMLButtonElement>("#btn-scan-apps")!;
@@ -165,7 +170,8 @@ export class NetworkConnectionsView {
         ? "Результат появится после завершения замера"
         : "Нажмите «Обновить снимок»";
     if (state.apps === null) return;
-    const apps = filterNetworkApps(state.apps, filters);
+    const matching = filterNetworkApps(state.apps, filters);
+    const apps = riskOnly ? suspiciousApps(matching, state.activity) : matching;
     status.textContent += ` · Показано групп: ${apps.length} из ${state.apps.length}`;
     this.controls.beginRender();
     list.innerHTML = apps.length
@@ -209,6 +215,10 @@ export class NetworkConnectionsView {
 
   private appMarkup(app: NetworkApp): string {
     const sockets = app.sockets;
+    const signals = sockets?.map((socket) =>
+      connectionSignals(app, socket, this.state.activity?.sockets.get(activityKey(app, socket))),
+    );
+    const suspiciousCount = signals?.filter((items) => items.length).length ?? 0;
     const count = sockets
       ? connectionCounts(sockets) +
         (sockets.length !== app.connections
@@ -217,7 +227,7 @@ export class NetworkConnectionsView {
       : `TCP-соединения: ${app.connections}`;
     const rows =
       sockets
-        ?.map((socket) => {
+        ?.map((socket, index) => {
           const meaning = connectionMeaning(socket);
           const hint = serviceHint(socket);
           const key = observationKey(socket);
@@ -231,6 +241,7 @@ export class NetworkConnectionsView {
           <div class="connection-heading"><strong>${escapeHtml(meaning.title)}</strong><span class="muted">${escapeHtml(socket.protocol.toUpperCase())} · ${escapeHtml(socket.state)}</span></div>
           ${socket.domain ? `<div class="connection-domain">Узел: <strong>${escapeHtml(socket.domain)}</strong></div>` : meaning.kind !== "ports" ? '<div class="connection-domain muted">Имя узла не определено</div>' : ""}
           <p>${escapeHtml(meaning.description)}</p>
+          ${connectionRiskMarkup(signals![index])}
           ${observation}
           ${socket.domain ? this.controls.domainMarkup(socket.domain) : ""}
           ${hint ? `<p class="muted connection-service">${escapeHtml(hint)}</p>` : ""}
@@ -257,7 +268,7 @@ export class NetworkConnectionsView {
     </details>`
         : "";
     return `<details class="connection-app" data-process-pid="${app.pid}" ${this.filtered || this.expanded.has(app.pid) ? "open" : ""}>
-      <summary><span class="connection-name">${escapeHtml(networkAppName(app))}</span><span class="muted">${app.pid > 0 ? `PID ${app.pid}` : "Владелец недоступен"}</span><span class="connection-count">${count}</span></summary>
+      <summary><span class="connection-name">${escapeHtml(networkAppName(app))}</span><span class="muted">${app.pid > 0 ? `PID ${app.pid}` : "Владелец недоступен"}</span>${suspiciousCount ? `<span class="connection-risk-badge">Подозрительные: ${suspiciousCount}</span>` : ""}<span class="connection-count">${count}</span></summary>
       <div class="connection-body">
         ${this.state.activity ? `<p class="connection-activity-summary">${escapeHtml(activitySummary(app, this.state.activity))}</p>` : ""}
         <div class="connection-process"><span class="muted">Файл программы</span><code>${escapeHtml(app.execPath || "Путь процесса недоступен")}</code></div>

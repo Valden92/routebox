@@ -1174,6 +1174,52 @@ button.secondary:not(:disabled) {
   margin-left: auto;
 }
 
+.connections-risk-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin: 0.7rem 0;
+  font-size: 12px;
+}
+
+.connection-risk-badge {
+  display: inline-block;
+  border-radius: 6px;
+  padding: 0.2rem 0.45rem;
+  color: #e8ba74;
+  background: rgba(232, 186, 116, 0.1);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.connection-risk {
+  margin: 0.7rem 0;
+  border-left: 2px solid #a87b3e;
+  padding-left: 0.7rem;
+}
+
+.connection-risk ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+
+.connection-risk li + li {
+  margin-top: 0.7rem;
+}
+
+.connection-risk strong {
+  color: #e8ba74;
+  font-size: 13px;
+}
+
+.connection-risk small {
+  display: block;
+  margin-top: 0.2rem;
+  color: #9aa0a6;
+}
+
 .connection-body {
   padding: 0 0.85rem 0.25rem;
 }
