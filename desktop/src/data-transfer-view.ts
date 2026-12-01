@@ -33,6 +33,7 @@ export class DataTransferView {
   private preview: DataPreview | null = null;
   private busy = false;
   private unresolved = "";
+  private recoveryNeeded = false;
   private fileRevision = 0;
   constructor(
     private readonly root: HTMLElement,
@@ -62,7 +63,7 @@ export class DataTransferView {
     });
     this.q("#data-cancel").addEventListener("click", () => this.cancel(true));
     this.q("#data-apply").addEventListener("click", () => void this.confirm());
-    this.q("#data-state-retry").addEventListener("click", () => void this.reconcile());
+    this.q("#data-state-retry").addEventListener("click", () => void this.reconcile(true));
     this.q("#data-backups-refresh").addEventListener("click", () => void this.backups());
     new MutationObserver(() => {
       if (root.classList.contains("active")) {
@@ -82,6 +83,10 @@ export class DataTransferView {
   }
   private pending(value: boolean) {
     this.busy = value;
+    this.q("#data-recovery").hidden = !this.unresolved && !this.recoveryNeeded;
+    this.q("#data-recovery-help").textContent = this.unresolved
+      ? "Связь прервалась во время импорта. Проверка уточнит его результат без повторного применения данных."
+      : "Не удалось получить состояние импорта или восстановить настройки интерфейса. Проверка повторит только этот шаг.";
     this.root.setAttribute("aria-busy", String(value));
     this.root
       .querySelectorAll<HTMLInputElement | HTMLButtonElement>("input,button")
@@ -212,10 +217,6 @@ export class DataTransferView {
         () => api<DataState>("/api/data/state"),
       );
       await this.accept(state);
-      this.preview = null;
-      this.q("#data-preview").hidden = true;
-      this.q<HTMLFormElement>("#data-import-form").reset();
-      this.q("#data-file-name").textContent = "Файл не выбран";
     } catch (error) {
       if (error instanceof ImportOutcomeUnknown) this.unresolved = preview.token;
       this.status(
@@ -227,7 +228,6 @@ export class DataTransferView {
       await this.backups();
     } finally {
       this.pending(false);
-      this.q("#data-state-retry").hidden = false;
     }
   }
   private async accept(state: DataState) {
@@ -243,19 +243,25 @@ export class DataTransferView {
     } catch {
       /* Backend import already completed; do not report a rollback. */
     }
+    this.recoveryNeeded = uiFailed;
+    this.preview = null;
+    this.q("#data-preview").hidden = true;
+    this.q<HTMLFormElement>("#data-import-form").reset();
+    this.q("#data-file-name").textContent = "Файл не выбран";
     this.status(
       uiFailed
-        ? "Данные применены. Не удалось сохранить настройки интерфейса — нажмите «Проверить результат» для повтора."
+        ? "Данные применены. Не удалось сохранить настройки интерфейса — нажмите «Проверить статус импорта» для повтора."
         : "Данные применены. Резервная копия прежних данных доступна ниже.",
       uiFailed,
     );
     await this.backups();
   }
-  private async reconcile() {
+  private async reconcile(manual = false) {
     if (this.busy) return;
     this.pending(true);
     try {
       const state = await api<DataState>("/api/data/state");
+      this.recoveryNeeded = false;
       if (this.unresolved) {
         if (state.importId === this.unresolved) await this.accept(state);
         else {
@@ -272,15 +278,21 @@ export class DataTransferView {
           if (acceptImportedUI(state, localStorage)) {
             await this.refresh();
             this.status("Импортированные настройки интерфейса восстановлены.");
+          } else if (manual) {
+            this.status("Последний импорт завершён. Данные повторно не применялись.");
           }
         } catch {
+          this.recoveryNeeded = true;
           this.status(
             "Не удалось восстановить настройки интерфейса. Разрешите локальное хранилище и проверьте результат снова.",
             true,
           );
         }
+      } else if (manual) {
+        this.status("Импорт ещё не выполнялся. Выберите копию и нажмите «Проверить изменения».");
       }
     } catch {
+      this.recoveryNeeded = true;
       this.status("Не удалось получить состояние переноса. Проверьте связь с API.", true);
     } finally {
       this.pending(false);

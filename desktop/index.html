@@ -417,15 +417,18 @@
               </p>
               <form id="data-import-form">
                 <div class="file-picker">
-                  <input
-                    type="file"
-                    id="data-file"
-                    class="file-picker-input"
-                    accept=".routebox,application/json"
-                  /><button type="button" id="data-file-button" class="secondary">
+                  <input type="file" id="data-file" class="file-picker-input" /><button
+                    type="button"
+                    id="data-file-button"
+                    class="secondary"
+                  >
                     Выбрать копию</button
                   ><span id="data-file-name" class="muted file-picker-name">Файл не выбран</span>
                 </div>
+                <p class="muted">
+                  Выберите экспортированный файл <code>.routebox</code> из папки «Загрузки».
+                  Содержимое проверим перед импортом.
+                </p>
                 <label
                   >Пароль копии<input
                     id="data-import-password"
@@ -438,7 +441,10 @@
             </article>
           </div>
           <p id="data-status" role="status" aria-live="polite" class="muted"></p>
-          <button id="data-state-retry" class="secondary small">Проверить результат</button>
+          <div id="data-recovery" hidden>
+            <p id="data-recovery-help" class="muted"></p>
+            <button id="data-state-retry" class="secondary small">Проверить статус импорта</button>
+          </div>
           <article id="data-preview" class="card transfer-preview" hidden>
             <h3>Перед заменой данных</h3>
             <div id="data-preview-content"></div>
