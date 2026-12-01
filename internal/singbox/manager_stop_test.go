@@ -3,6 +3,7 @@ package singbox
 import (
 	"bufio"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -18,6 +19,15 @@ func TestManagerStopProcess(t *testing.T) {
 	}
 	stopped := make(chan os.Signal, 1)
 	signal.Notify(stopped, syscall.SIGTERM)
+	if path := os.Getenv("ROUTEBOX_TEST_SOCKET_PATH"); path != "" {
+		listener, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			os.Exit(2)
+		}
+		if err = os.WriteFile(path, []byte(listener.Addr().String()), 0o600); err != nil {
+			os.Exit(3)
+		}
+	}
 	fmt.Println("ready")
 	<-stopped
 	os.Exit(0)
@@ -38,7 +48,7 @@ func newRunningStopTestManager(t *testing.T) *Manager {
 	m.cmd = cmd
 	m.running = true
 	m.waitDone = make(chan struct{})
-	go m.waitProcess(cmd)
+	go m.waitProcess(cmd, m.waitDone)
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
 		<-m.waitDone

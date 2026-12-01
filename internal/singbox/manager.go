@@ -25,14 +25,16 @@ import (
 )
 
 type Manager struct {
-	mu        sync.Mutex
-	cmd       *exec.Cmd
-	running   bool
-	lastError string
-	cfgPath   string
-	binPath   string
-	logPath   string
-	waitDone  chan struct{}
+	// Serialize replacement with the entire previous stop, including route cleanup.
+	lifecycleMu sync.Mutex
+	mu          sync.Mutex
+	cmd         *exec.Cmd
+	running     bool
+	lastError   string
+	cfgPath     string
+	binPath     string
+	logPath     string
+	waitDone    chan struct{}
 	// probeMode — пробный инстанс без TUN (автовыбор узла): не требует setcap
 	// и не делает recover маршрутов (иначе снесёт основной туннель).
 	probeMode bool
@@ -42,6 +44,7 @@ const ClashAPIAddr = "127.0.0.1:47893"
 const PersonalProbeProxyURL = "http://127.0.0.1:47894"
 
 // personalProbePort — mixed-inbound для probe-запросов (UI probe и автовыбор).
+// Legacy default for standalone config generation; the daemon supplies a port lease.
 const personalProbePort = 47894
 
 // TUN perf: system stack + ниже MTU под OpenVPN overhead; auto_redirect на Linux.
@@ -85,25 +88,36 @@ func (m *Manager) aliveLocked() bool {
 	if m.cmd == nil || m.cmd.Process == nil {
 		return false
 	}
-	if m.cmd.ProcessState != nil && m.cmd.ProcessState.Exited() {
-		m.running = false
-		return false
-	}
+	// exec.Cmd.Wait writes ProcessState outside this mutex. Only the matching
+	// wait callback publishes exit state; reading ProcessState here races Wait.
 	return true
 }
 
-func (m *Manager) Start(_ context.Context) error {
+func (m *Manager) Start(ctx context.Context) error {
+	m.lifecycleMu.Lock()
+	defer m.lifecycleMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return m.start()
+}
+
+// lifecycleMu is held through startup and any cleanup after an early failure.
+func (m *Manager) start() error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.aliveLocked() {
+		m.mu.Unlock()
 		return nil
 	}
+	m.mu.Unlock()
 	bin := ResolveBin(m.binPath)
 	if _, err := os.Stat(bin); err != nil {
 		return fmt.Errorf("sing-box not found: install via scripts/install-sing-box.sh")
 	}
 	if err := validateConfigIfChanged(bin, m.cfgPath); err != nil {
+		m.mu.Lock()
 		m.lastError = err.Error()
+		m.mu.Unlock()
 		return err
 	}
 	if !m.probeMode {
@@ -114,25 +128,43 @@ func (m *Manager) Start(_ context.Context) error {
 		CleanupStaleTUNRules()
 	}
 	// Не привязываем к HTTP-запросу: иначе процесс умирает после ответа API
-	m.cmd = exec.Command(bin, "run", "-c", m.cfgPath)
+	cmd := exec.Command(bin, "run", "-c", m.cfgPath)
 	logFile, err := os.OpenFile(m.logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
-		m.cmd.Stderr = os.Stderr
+		cmd.Stderr = os.Stderr
 	} else {
 		_, _ = logFile.WriteString(fmt.Sprintf("\n--- start %s ---\n", time.Now().Format(time.RFC3339)))
-		m.cmd.Stderr = logFile
+		cmd.Stderr = logFile
 	}
-	m.lastError = ""
-	if err := m.cmd.Start(); err != nil {
-		return err
+	startErr := cmd.Start()
+	if logFile != nil {
+		_ = logFile.Close()
 	}
-	m.running = true
-	m.waitDone = make(chan struct{})
-	go m.waitProcess(m.cmd)
-	time.Sleep(300 * time.Millisecond)
-	if !m.aliveLocked() {
-		hint := resolveErrorMessage(m.lastError, tailLogFatal(m.logPath))
+	if startErr != nil {
+		return startErr
+	}
+	done := make(chan struct{})
+	m.mu.Lock()
+	m.cmd, m.running, m.lastError, m.waitDone = cmd, true, "", done
+	m.mu.Unlock()
+	go m.waitProcess(cmd, done)
+
+	// Wait can publish a fast exit without waiting for the startup mutex.
+	timer := time.NewTimer(300 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+	}
+	m.mu.Lock()
+	alive := m.aliveLocked()
+	hint := ""
+	if !alive {
+		hint = resolveErrorMessage(m.lastError, tailLogFatal(m.logPath))
 		m.lastError = hint
+	}
+	m.mu.Unlock()
+	if !alive {
 		if !m.probeMode {
 			RestoreAfterPersonalVPN()
 		}
@@ -141,13 +173,15 @@ func (m *Manager) Start(_ context.Context) error {
 	return nil
 }
 
-func (m *Manager) waitProcess(cmd *exec.Cmd) {
-	defer func() {
-		close(m.waitDone)
-	}()
+func (m *Manager) waitProcess(cmd *exec.Cmd, done chan struct{}) {
+	defer close(done)
 	waitErr := cmd.Wait()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// A late callback belongs only to its own child and completion channel.
+	if m.cmd != cmd {
+		return
+	}
 	m.running = false
 	if waitErr != nil {
 		m.lastError = waitErr.Error()
@@ -165,6 +199,8 @@ func (m *Manager) Stop() error {
 
 // stop accepts cleanup separately so lifecycle tests never change host routes.
 func (m *Manager) stop(cleanup func()) error {
+	m.lifecycleMu.Lock()
+	defer m.lifecycleMu.Unlock()
 	m.mu.Lock()
 	if !m.running || m.cmd == nil || m.cmd.Process == nil {
 		m.mu.Unlock()
@@ -277,7 +313,7 @@ func WriteRouterConfigWithSnapshot(path string, node *subscription.Node, st conf
 			"type":        "mixed",
 			"tag":         "personal-probe-in",
 			"listen":      "127.0.0.1",
-			"listen_port": personalProbePort,
+			"listen_port": routerPersonalProbePort(snapshot),
 		})
 	}
 	// Системный VPN: без перехвата tun0.
