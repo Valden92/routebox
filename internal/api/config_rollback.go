@@ -18,6 +18,7 @@ type routerRuntime struct {
 	ready    func(context.Context) error
 	progress func(string)
 	reuse    func([]byte) bool
+	commit   func() error
 }
 
 // Internal outcome, handled by the tracker; never returned as an API failure.
@@ -51,6 +52,11 @@ func applyRouterConfig(ctx context.Context, path string, prepare func(string) er
 				cancel()
 				current, currentErr := os.ReadFile(path)
 				if readyErr == nil && runtime.running() && currentErr == nil && bytes.Equal(current, body) {
+					if runtime.commit != nil {
+						if err := runtime.commit(); err != nil {
+							return err
+						}
+					}
 					return errConfigUnchanged
 				}
 				if err := ctx.Err(); err != nil {
@@ -79,6 +85,11 @@ func applyRouterConfig(ctx context.Context, path string, prepare func(string) er
 		}
 		if startErr := startRouterReady(ctx, runtime); startErr != nil {
 			return rollbackRouterConfig(path, previous, existed, wasRunning, runtime, startErr)
+		}
+		if runtime.commit != nil {
+			if commitErr := runtime.commit(); commitErr != nil {
+				return rollbackRouterConfig(path, previous, existed, wasRunning, runtime, commitErr)
+			}
 		}
 		return nil
 	})

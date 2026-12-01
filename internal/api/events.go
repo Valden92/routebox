@@ -60,6 +60,10 @@ func describeEvent(e storedEvent) (journalEvent, bool) {
 		kind, title = "application", "Запуск Router BOX"
 	case "application_stopped":
 		kind, title = "application", "Завершение Router BOX"
+	case "data_export":
+		kind, title = "configuration", "Экспорт данных"
+	case "data_import":
+		kind, title = "configuration", "Импорт данных"
 	case "startup":
 		kind, title = "configuration", "Начальная конфигурация"
 	case "configuration_change", "manual_reapply":
@@ -109,6 +113,12 @@ func describeEvent(e storedEvent) (journalEvent, bool) {
 	}
 	level, detail := "info", ""
 	switch e.Outcome {
+	case "export_prepared":
+		detail = "Зашифрованная резервная копия подготовлена для сохранения в файл."
+	case "import_completed":
+		detail = "Данные импортированы. Резервная копия прежних данных сохранена с паролем импортированного файла."
+	case "import_rejected":
+		level, detail = "error", "Импорт не завершился. Проверьте диагностику конфигурации и результат восстановления перед повторной попыткой."
 	case "started":
 		detail = "Демон запущен. Предыдущие события сохранены в истории."
 	case "stopped":

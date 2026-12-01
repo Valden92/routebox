@@ -99,19 +99,28 @@ func (p PersonalVPN) FragmentTLS() bool {
 	return p.TLSFragment == nil || *p.TLSFragment
 }
 
+// DataImportState lets the UI reconcile a completed import after a lost HTTP
+// response and apply imported browser preferences exactly once.
+type DataImportState struct {
+	ID            string            `json:"id"`
+	BackupID      string            `json:"backupId,omitempty"`
+	UIPreferences map[string]string `json:"uiPreferences"`
+}
+
 type Settings struct {
-	DataDir           string         `json:"-"`
-	MainInterface     string         `json:"mainInterface"`
-	SystemVPN         SystemVPN      `json:"systemVpn"`
-	PersonalVPN       PersonalVPN    `json:"personalVpn"`
-	Subscriptions     []Subscription `json:"subscriptions"`
-	DomainRules       []DomainRule   `json:"domainRules"`
-	AppRules          []AppRule      `json:"appRules"`
-	AutoDetectRouting bool           `json:"autoDetectRouting"`
-	SingBoxPath       string         `json:"singBoxPath"`
-	SingBoxConfigPath string         `json:"singBoxConfigPath"`
-	APIListen         string         `json:"apiListen"`
-	Encrypted         bool           `json:"encrypted"`
+	DataDir           string           `json:"-"`
+	MainInterface     string           `json:"mainInterface"`
+	SystemVPN         SystemVPN        `json:"systemVpn"`
+	PersonalVPN       PersonalVPN      `json:"personalVpn"`
+	Subscriptions     []Subscription   `json:"subscriptions"`
+	DomainRules       []DomainRule     `json:"domainRules"`
+	AppRules          []AppRule        `json:"appRules"`
+	AutoDetectRouting bool             `json:"autoDetectRouting"`
+	SingBoxPath       string           `json:"singBoxPath"`
+	SingBoxConfigPath string           `json:"singBoxConfigPath"`
+	APIListen         string           `json:"apiListen"`
+	Encrypted         bool             `json:"encrypted"`
+	LastDataImport    *DataImportState `json:"lastDataImport,omitempty"`
 }
 
 type Store struct {
@@ -189,6 +198,11 @@ func (s *Store) IsLocked() bool {
 }
 
 func cloneSettings(st Settings) Settings {
+	if st.LastDataImport != nil {
+		imported := *st.LastDataImport
+		imported.UIPreferences = maps.Clone(imported.UIPreferences)
+		st.LastDataImport = &imported
+	}
 	st.Subscriptions = slices.Clone(st.Subscriptions)
 	for i := range st.Subscriptions {
 		st.Subscriptions[i].NodeSelectCounts = maps.Clone(st.Subscriptions[i].NodeSelectCounts)

@@ -1,3 +1,4 @@
+import { DataTransferView } from "./data-transfer-view";
 import { EventsView } from "./events-view";
 import {
   api,
@@ -1637,6 +1638,16 @@ window.addEventListener("DOMContentLoaded", () => {
 
   new NetworkConnectionsView(el("#tab-apps"), showToast, () => loadRules(true));
   new EventsView(el("#tab-events"), showToast, { open: openModal, close: closeModal });
+  new DataTransferView(el("#tab-data"), { open: openModal, close: closeModal }, async () => {
+    rulesGroupsView = new RulesGroupsView(el("#rules-groups"), rulesStorage, openClearRulesModal);
+    rulesSignature = "";
+    await Promise.all([
+      loadSubscriptions(),
+      loadRules(true),
+      refreshStatus(),
+      autoRoutingController.refresh(),
+    ]);
+  });
 
   el("#form-probe").addEventListener("submit", async (e) => {
     e.preventDefault();

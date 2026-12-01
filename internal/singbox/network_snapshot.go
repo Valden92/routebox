@@ -8,12 +8,13 @@ import (
 // RouterNetworkSnapshot is one collected view used by every part of a candidate.
 // Collection does not freeze the OS; subsequent network changes require a new candidate.
 type RouterNetworkSnapshot struct {
-	SystemVPNUp     bool
-	SystemInterface string
-	SystemDNS       string
-	WorkRoutes      []string
-	EndpointCIDRs   []string
-	MainInterface   string
+	PersonalProbePort int // Candidate listener chosen by the daemon; 0 uses legacy default.
+	SystemVPNUp       bool
+	SystemInterface   string
+	SystemDNS         string
+	WorkRoutes        []string
+	EndpointCIDRs     []string
+	MainInterface     string
 }
 
 type routerNetworkSources struct {

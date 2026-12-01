@@ -40,6 +40,8 @@ type Server struct {
 	Store             *config.Store
 	SingBox           *singbox.Manager
 	configApply       configApplyTracker
+	transfers         *dataTransfers
+	dataMu            sync.RWMutex
 	events            *eventJournal
 	ruleApplies       ruleApplyBatcher
 	router            chi.Router
@@ -187,11 +189,13 @@ func (s *Server) shouldStartRouterOnLaunch() bool {
 }
 
 func (s *Server) routes() {
+	s.transfers = &dataTransfers{previews: map[string]dataPreviewEntry{}}
 	s.events = newEventJournal(s.Store.Get().DataDir)
 	s.configApply.events = s.events
 	s.events.append("application_started", "started")
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logger, middleware.Recoverer)
+	r.Use(s.serializeDataRequests)
 	r.Use(s.requireUnlocked)
 	r.Use(s.recordEventRequests)
 	r.Get("/api/health", s.health)
@@ -201,6 +205,13 @@ func (s *Server) routes() {
 	r.Get("/api/events", s.listEvents)
 	r.Get("/api/events/export", s.exportEvents)
 	r.Put("/api/events/retention", s.updateEventRetention)
+	r.Post("/api/data/export", s.exportData)
+	r.Post("/api/data/preview", s.previewData)
+	r.Delete("/api/data/preview/{id}", s.cancelDataPreview)
+	r.Post("/api/data/import", s.importData)
+	r.Get("/api/data/state", s.dataState)
+	r.Get("/api/data/backups", s.listDataBackups)
+	r.Get("/api/data/backups/{id}", s.downloadDataBackup)
 	r.Get("/api/settings", s.getSettings)
 	r.Put("/api/settings", s.putSettings)
 	r.Post("/api/unlock", s.unlock)
@@ -471,7 +482,16 @@ func (s *Server) ensureRouterResult(ctx context.Context) (bool, error) {
 }
 
 func (s *Server) ensureRouterLocked(ctx context.Context) (bool, error) {
-	st := s.Store.Get()
+	return s.ensureRouterSettingsLocked(ctx, s.Store.Get(), nil)
+}
+
+// Caller holds autoMu. Imports supply their isolated candidate and commit hook;
+// this method must not read Store while its transaction owns the store mutex.
+func (s *Server) ensureRouterSettingsLocked(ctx context.Context, st config.Settings, commit func() error) (bool, error) {
+	return retryPersonalProbeStart(ctx, func() (bool, error) { return s.ensureRouterProbeLocked(ctx, st, commit) })
+}
+
+func (s *Server) ensureRouterProbeLocked(ctx context.Context, st config.Settings, commit func() error) (bool, error) {
 	if !singbox.HostReady(st.SingBoxPath) {
 		return false, fmt.Errorf("host_not_ready: выполните make sync")
 	}
@@ -488,6 +508,19 @@ func (s *Server) ensureRouterLocked(ctx context.Context) (bool, error) {
 		nodeProto = node.Protocol
 	}
 	snapshot := singbox.CaptureRouterNetwork(st)
+	// Hold a kernel-selected free port throughout preparation and validation.
+	// Passing the socket to the external core is not atomic; the wrapper retries
+	// a collision only after the previous router has been restored successfully.
+	var lease *singbox.PersonalProbeLease
+	if st.PersonalVPN.Enabled && node != nil {
+		var leaseErr error
+		lease, leaseErr = singbox.LeasePersonalProbePort()
+		if leaseErr != nil {
+			return false, leaseErr
+		}
+		defer lease.Close()
+		snapshot.PersonalProbePort = lease.Port
+	}
 	log.Printf("ensureRouter: personalEnabled=%v sysVPN=%v wasRunning=%v node=%q proto=%s",
 		st.PersonalVPN.Enabled, snapshot.SystemVPNUp, s.SingBox.Running(), nodeName, nodeProto)
 	runtimeTouched := false
@@ -515,12 +548,18 @@ func (s *Server) ensureRouterLocked(ctx context.Context) (bool, error) {
 		}
 		return singbox.ValidateConfigContext(ctx, st.SingBoxPath, candidate)
 	}, routerRuntime{
+		commit:  commit,
 		running: s.SingBox.Running,
 		stop: func() error {
 			runtimeTouched = true
 			return s.SingBox.Stop()
 		},
 		start: func(startCtx context.Context) error {
+			if lease != nil {
+				if closeErr := lease.Close(); closeErr != nil {
+					return closeErr
+				}
+			}
 			runtimeTouched = true
 			singbox.SnapshotWorkVPNRoutes(singbox.SystemTunIface(st))
 			return s.SingBox.Start(startCtx)
@@ -1473,7 +1512,13 @@ func (s *Server) checkSiteReport(ctx context.Context, rawURL string) probe.SiteR
 	if !s.SingBox.Running() || !st.PersonalVPN.Enabled {
 		skip[config.RoutePersonal] = "Личный VPN выключен"
 	}
-	bind := probe.BindMap(st.MainInterface, sysIface, singbox.PersonalProbeProxyURL)
+	proxyURL := ""
+	if address, err := singbox.ReadPersonalProbeURL(st.SingBoxConfigPath); err == nil {
+		proxyURL = address.URL
+	} else if _, disabled := skip[config.RoutePersonal]; !disabled {
+		skip[config.RoutePersonal] = "Не удалось определить локальный вход личного VPN"
+	}
+	bind := probe.BindMap(st.MainInterface, sysIface, proxyURL)
 	return probe.CheckSite(ctx, rawURL, probe.DefaultPaths(), bind, skip)
 }
 
