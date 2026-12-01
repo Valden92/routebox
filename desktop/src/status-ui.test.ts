@@ -106,13 +106,14 @@ describe("personalStatusFlags", () => {
 });
 
 describe("isDaemonApiOutdated", () => {
-  it("requires apiVersion >= 9", () => {
+  it("requires apiVersion >= 10", () => {
     expect(isDaemonApiOutdated(undefined)).toBe(true);
     expect(isDaemonApiOutdated(4)).toBe(true);
     expect(isDaemonApiOutdated(5)).toBe(true);
     expect(isDaemonApiOutdated(6)).toBe(true);
     expect(isDaemonApiOutdated(7)).toBe(true);
     expect(isDaemonApiOutdated(8)).toBe(true);
-    expect(isDaemonApiOutdated(9)).toBe(false);
+    expect(isDaemonApiOutdated(9)).toBe(true);
+    expect(isDaemonApiOutdated(10)).toBe(false);
   });
 });

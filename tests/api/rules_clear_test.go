@@ -43,6 +43,25 @@ func clearRequest(t *testing.T, srv *api.Server, body string) *httptest.Response
 	return w
 }
 
+func TestClearApplicationRulesPreservesDomainsAndNewAppRules(t *testing.T) {
+	srv, store := clearFixture(t)
+	before := store.Get().DomainRules
+	if err := store.Update(func(st *config.Settings) {
+		st.AppRules = append(st.AppRules, config.AppRule{ID: "new-app", ProcessName: "New", Path: config.RouteBlock, Enabled: false})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w := clearRequest(t, srv, `{"source":"apps","ids":["app"]}`)
+	st := store.Get()
+	if w.Code != 200 || len(st.AppRules) != 1 || st.AppRules[0].ID != "new-app" || !reflect.DeepEqual(st.DomainRules, before) {
+		t.Fatal(w.Code, w.Body.String(), st.AppRules)
+	}
+	w = clearRequest(t, srv, `{"source":"apps","ids":["new-app","manual"]}`)
+	if w.Code != 409 || len(store.Get().AppRules) != 1 || !reflect.DeepEqual(store.Get().DomainRules, before) {
+		t.Fatal("mixed scope mutated settings", w.Code)
+	}
+}
+
 func TestClearRulesOnlyConfirmedSourceAndIDs(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string

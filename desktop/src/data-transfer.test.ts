@@ -154,6 +154,7 @@ it("escapes imported labels and shows deletion, history and reconnect consequenc
       preferences: ["<script>"],
       nodes: 12,
       eventHistoryLimit: 500,
+      geoipDisabled: 2,
     },
   };
   const html = previewMarkup(preview);
@@ -162,6 +163,7 @@ it("escapes imported labels and shows deletion, history and reconnect consequenc
   expect(html).toContain("удалится 2");
   expect(html).toContain("1000 → 500");
   expect(html).toContain("VPN может переподключиться");
+  expect(html).toContain("отключит автоматические правила: 2");
   expect(previewMarkup({ ...preview, requiresReconnect: false })).toContain(
     "Выключенный VPN останется выключенным",
   );

@@ -28,6 +28,7 @@ type Preview struct {
 	Preferences       []string  `json:"preferences"`
 	Nodes             int       `json:"nodes"`
 	EventHistoryLimit int       `json:"eventHistoryLimit"`
+	GeoIPDisabled     int       `json:"geoipDisabled"`
 }
 
 // Remove operational counters and timestamps, which may change during a preview
@@ -43,6 +44,7 @@ func semantic(p Payload) Payload {
 		r.LastSuccessAt = time.Time{}
 		r.LastError = ""
 		r.CheckCount = 0
+		r.GeoIP = nil
 	}
 	p.AppRules = slices.Clone(p.AppRules)
 	for i := range p.AppRules {
@@ -185,12 +187,25 @@ func selected(p Payload) string {
 func Compare(before, after Payload) Preview {
 	before = semantic(before)
 	after = semantic(after)
+	policy, _ := after.Preferences.GeoIP.Normalized()
+	geoDisabled := 0
+	for i := range after.DomainRules {
+		if disableImportedGeoRule(&after.DomainRules[i], policy) {
+			geoDisabled++
+		}
+	}
 	result := Preview{Domains: compareRecords(domainRecords(before), domainRecords(after)), Apps: compareRecords(appRecords(before), appRecords(after)), Subscriptions: compareRecords(subscriptionRecords(before), subscriptionRecords(after)), Preferences: []string{}, EventHistoryLimit: after.Preferences.EventHistoryLimit}
+	result.GeoIPDisabled = geoDisabled
 	for _, entry := range after.Subscriptions {
 		result.Nodes += len(entry.Cache.Nodes)
 	}
 	if before.Preferences.AutoDetectRouting != after.Preferences.AutoDetectRouting {
 		result.Preferences = append(result.Preferences, "Автоматическое запоминание правил")
+	}
+	beforeGeo, _ := json.Marshal(before.Preferences.GeoIP)
+	afterGeo, _ := json.Marshal(after.Preferences.GeoIP)
+	if string(beforeGeo) != string(afterGeo) {
+		result.Preferences = append(result.Preferences, "География автоматических правил")
 	}
 	if before.Preferences.AutoConnect != after.Preferences.AutoConnect {
 		result.Preferences = append(result.Preferences, "Автоподключение личного VPN")

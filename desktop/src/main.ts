@@ -1,3 +1,4 @@
+import { GeoIPSettingsView, geoIPLabel } from "./geoip";
 import { DataTransferView } from "./data-transfer-view";
 import { EventsView } from "./events-view";
 import {
@@ -42,7 +43,7 @@ import {
   groupDomainRules,
   rulesFilterKey,
   type RulesFilters,
-  type RuleSource,
+  type RuleSection,
 } from "./rules-groups";
 import { ruleClearSnapshot, showRulesClearConfirmation } from "./rules-clear";
 import { RulesGroupsView } from "./rules-groups-view";
@@ -1128,7 +1129,7 @@ function ruleMeta(rule: DomainRule): string {
   const last = rule.lastCheckedAt ? ` · последняя: ${formatRuleTime(rule.lastCheckedAt)}` : "";
   const ok = rule.lastSuccessAt ? ` · успех: ${formatRuleTime(rule.lastSuccessAt)}` : "";
   const err = rule.lastError ? ` · ${escapeHtml(rule.lastError)}` : "";
-  return `${checks}${last}${ok}${err}`;
+  return `${checks}${last}${ok}${err}${rule.geoip ? ` · ${escapeHtml(geoIPLabel(rule.geoip))}` : ""}`;
 }
 
 function renderRulesList(container: HTMLElement, rules: DomainRule[], emptyText: string) {
@@ -1255,13 +1256,20 @@ function renderRules(data: RulesResponse) {
     : `Домены: ${domains.length} · Приложения: ${apps.length}`;
 }
 
-function openClearRulesModal(source: RuleSource) {
-  showRulesClearConfirmation(source, ruleClearSnapshot(cachedRulesData?.domains ?? [], source), {
-    open: openModal,
-    close: closeModal,
-    clear: (selectedSource, ids) => rulesController.clear(selectedSource, ids),
-    notify: showToast,
-  });
+function openClearRulesModal(source: RuleSection) {
+  showRulesClearConfirmation(
+    source,
+    ruleClearSnapshot(
+      (source === "apps" ? cachedRulesData?.apps : cachedRulesData?.domains) ?? [],
+      source,
+    ),
+    {
+      open: openModal,
+      close: closeModal,
+      clear: (selectedSource, ids) => rulesController.clear(selectedSource, ids),
+      notify: showToast,
+    },
+  );
 }
 
 const rulesController = new RulesController(
@@ -1287,6 +1295,13 @@ const rulesController = new RulesController(
     }
     setRuleButtonPending(el<HTMLButtonElement>("#btn-add-rule"), view.adding);
     if (view.clearing) el<HTMLButtonElement>("#btn-add-rule").disabled = true;
+    el<HTMLButtonElement>("#btn-clear-app-rules").disabled = Boolean(
+      view.clearing ||
+      view.adding ||
+      view.deleting ||
+      view.updating.length ||
+      !view.data?.apps.length,
+    );
     rulesGroupsView?.setBusy(
       Boolean(view.clearing || view.adding || view.deleting || view.updating.length),
     );
@@ -1308,7 +1323,9 @@ const rulesController = new RulesController(
       view.adding ? "Добавляем правило…" : "",
       view.updating.length ? "Сохраняем правило приложения…" : "",
       view.clearing
-        ? `Очищаем ${view.clearing === "auto" ? "автоматические" : "ручные"} правила…`
+        ? view.clearing === "apps"
+          ? "Очищаем правила приложений…"
+          : `Очищаем ${view.clearing === "auto" ? "автоматические" : "ручные"} правила…`
         : view.deleting
           ? `Удаляем правил: ${view.deleting}…`
           : "",
@@ -1380,6 +1397,11 @@ window.addEventListener("DOMContentLoaded", () => {
     openClearRulesModal,
     el<HTMLDetailsElement>("#app-rules-section"),
   );
+  el<HTMLButtonElement>("#btn-clear-app-rules").addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openClearRulesModal("apps");
+  });
   void setupShutdownNotice((message) => showToast(message, true)).catch(console.error);
 
   el<HTMLInputElement>("#auto-routing-enabled").addEventListener("change", async (event) => {
@@ -1641,12 +1663,19 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  const geoIPSettingsView = new GeoIPSettingsView(
+    el("#geoip-settings"),
+    { open: openModal, close: closeModal },
+    showToast,
+    () => loadRules(true),
+  );
   new NetworkConnectionsView(el("#tab-apps"), showToast, () => loadRules(true), {
     open: openModal,
     close: closeModal,
   });
   new EventsView(el("#tab-events"), showToast, { open: openModal, close: closeModal });
   new DataTransferView(el("#tab-data"), { open: openModal, close: closeModal }, async () => {
+    await geoIPSettingsView.load();
     rulesGroupsView?.dispose();
     rulesGroupsView = new RulesGroupsView(
       el("#rules-groups"),

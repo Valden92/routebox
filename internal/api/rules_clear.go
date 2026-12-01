@@ -27,7 +27,7 @@ func (s *Server) clearRulesWithApply(w http.ResponseWriter, r *http.Request, app
 		writeJSONError(w, http.StatusBadRequest, "invalid_clear_request", "некорректный запрос очистки")
 		return
 	}
-	if dec.Decode(&struct{}{}) != io.EOF || (req.Source != "auto" && req.Source != "manual") || len(req.IDs) == 0 {
+	if dec.Decode(&struct{}{}) != io.EOF || (req.Source != "auto" && req.Source != "manual" && req.Source != "apps") || len(req.IDs) == 0 {
 		writeJSONError(w, http.StatusBadRequest, "invalid_clear_request", "укажите источник и список подтверждённых правил")
 		return
 	}
@@ -42,6 +42,24 @@ func (s *Server) clearRulesWithApply(w http.ResponseWriter, r *http.Request, app
 	var deleted int
 	var conflict bool
 	if err := s.Store.Update(func(st *config.Settings) {
+		if req.Source == "apps" {
+			for _, rule := range st.DomainRules {
+				if ids[rule.ID] {
+					conflict = true
+					return
+				}
+			}
+			kept := make([]config.AppRule, 0, len(st.AppRules))
+			for _, rule := range st.AppRules {
+				if ids[rule.ID] {
+					deleted++
+				} else {
+					kept = append(kept, rule)
+				}
+			}
+			st.AppRules = kept
+			return
+		}
 		// An automatic rule may have become manual while confirmation was open.
 		for _, rule := range st.DomainRules {
 			source := "manual"

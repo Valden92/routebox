@@ -8,6 +8,18 @@ const rules: DomainRule[] = [
   { id: "import", pattern: "import.invalid", source: "import", path: "personal", enabled: true },
 ];
 describe("clear rule scope", () => {
+  it("captures application routes and denies including disabled rules", () => {
+    expect(
+      ruleClearSnapshot(
+        [
+          { id: "a", processName: "Browser", path: "personal", enabled: true },
+          { id: "b", processName: "Other", path: "block", enabled: false },
+        ],
+        "apps",
+      ),
+    ).toEqual(["a", "b"]);
+    expect(ruleClearSnapshot(rules, "apps")).toEqual([]);
+  });
   it("captures every rule in the source, including disabled, legacy and imported rules", () => {
     expect(ruleClearSnapshot(rules, "auto")).toEqual(["auto"]);
     expect(ruleClearSnapshot(rules, "manual")).toEqual(["manual", "legacy", "import"]);

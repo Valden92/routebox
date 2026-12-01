@@ -282,6 +282,7 @@ export interface SiteProbe {
 }
 
 export interface DomainRule {
+  geoip?: GeoIPResult;
   domainGroup?: string;
   id: string;
   pattern: string;
@@ -311,6 +312,7 @@ export interface RulesResponse {
 export type RuleAdditionStatus = "created" | "updated" | "unchanged";
 
 export interface AutoCheckResponse {
+  geoip?: GeoIPResult;
   host: string;
   rule?: DomainRule;
   report: SiteProbe;
@@ -318,6 +320,26 @@ export interface AutoCheckResponse {
   reapplied: boolean;
   suggestedPath?: RoutePath;
   message?: string;
+}
+
+export interface GeoIPResult {
+  countries: string[];
+  addresses: string[];
+  complete: boolean;
+  reason?: string;
+  release?: string;
+  checkedAt: string;
+}
+export interface GeoIPPolicy {
+  enabled: boolean;
+  rules: { country?: string; zone?: string; preferred?: RoutePath | ""; forbidden: RoutePath[] }[];
+}
+export interface GeoIPDatabase {
+  provider: string;
+  release?: string;
+  ready: boolean;
+  stale: boolean;
+  reason?: string;
 }
 
 export interface AutoSelectAttempt {

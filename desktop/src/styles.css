@@ -1668,3 +1668,66 @@ button.secondary:not(:disabled) {
 .connection-deny-actions small {
   display: inline-block;
 }
+
+.geoip-body {
+  padding-top: 0.6rem;
+}
+.geoip-body form {
+  margin-top: 1rem;
+}
+.geoip-policy-row {
+  display: grid;
+  grid-template-columns:
+    minmax(7rem, 0.7fr) minmax(7rem, 0.7fr) minmax(10rem, 1fr) minmax(12rem, 1.4fr)
+    auto;
+  gap: 0.8rem;
+  align-items: end;
+  border-top: 1px solid var(--border);
+  padding: 1rem 0;
+}
+.geoip-policy-row > label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 12px;
+  color: #b5bdcc;
+  min-width: 0;
+}
+.geoip-policy-row input:not([type="checkbox"]),
+.geoip-policy-row select {
+  width: 100%;
+  height: 2.4rem;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 0 0.6rem;
+  font-size: 13px;
+}
+.geoip-policy-row fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
+}
+.geoip-policy-row legend {
+  color: #b5bdcc;
+  font-size: 12px;
+  padding: 0 0 0.4rem;
+}
+.geoip-policy-row .check-label {
+  font-size: 12px;
+}
+.geoip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.8rem 0;
+}
+@media (max-width: 900px) {
+  .geoip-policy-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
