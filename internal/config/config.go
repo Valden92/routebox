@@ -10,6 +10,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/Valden92/routebox/internal/geoip"
 )
 
 const AppName = "vpn-router"
@@ -24,16 +26,17 @@ const (
 )
 
 type DomainRule struct {
-	ID            string    `json:"id"`
-	Pattern       string    `json:"pattern"`
-	Path          RoutePath `json:"path"`
-	Source        string    `json:"source"` // manual, auto, import
-	Enabled       bool      `json:"enabled"`
-	CreatedAt     time.Time `json:"createdAt"`
-	LastCheckedAt time.Time `json:"lastCheckedAt,omitempty"`
-	LastSuccessAt time.Time `json:"lastSuccessAt,omitempty"`
-	LastError     string    `json:"lastError,omitempty"`
-	CheckCount    int       `json:"checkCount,omitempty"`
+	ID            string        `json:"id"`
+	Pattern       string        `json:"pattern"`
+	Path          RoutePath     `json:"path"`
+	Source        string        `json:"source"` // manual, auto, import
+	Enabled       bool          `json:"enabled"`
+	CreatedAt     time.Time     `json:"createdAt"`
+	LastCheckedAt time.Time     `json:"lastCheckedAt,omitempty"`
+	LastSuccessAt time.Time     `json:"lastSuccessAt,omitempty"`
+	LastError     string        `json:"lastError,omitempty"`
+	CheckCount    int           `json:"checkCount,omitempty"`
+	GeoIP         *geoip.Result `json:"geoip,omitempty"`
 }
 
 type AppRule struct {
@@ -116,6 +119,7 @@ type Settings struct {
 	DomainRules       []DomainRule     `json:"domainRules"`
 	AppRules          []AppRule        `json:"appRules"`
 	AutoDetectRouting bool             `json:"autoDetectRouting"`
+	GeoIP             geoip.Policy     `json:"geoip"`
 	SingBoxPath       string           `json:"singBoxPath"`
 	SingBoxConfigPath string           `json:"singBoxConfigPath"`
 	APIListen         string           `json:"apiListen"`
@@ -198,6 +202,7 @@ func (s *Store) IsLocked() bool {
 }
 
 func cloneSettings(st Settings) Settings {
+	st.GeoIP = st.GeoIP.Clone()
 	if st.LastDataImport != nil {
 		imported := *st.LastDataImport
 		imported.UIPreferences = maps.Clone(imported.UIPreferences)
@@ -209,6 +214,12 @@ func cloneSettings(st Settings) Settings {
 		st.Subscriptions[i].NodeAutoSelectWeights = maps.Clone(st.Subscriptions[i].NodeAutoSelectWeights)
 	}
 	st.DomainRules = slices.Clone(st.DomainRules)
+	for i := range st.DomainRules {
+		if st.DomainRules[i].GeoIP != nil {
+			result := st.DomainRules[i].GeoIP.Clone()
+			st.DomainRules[i].GeoIP = &result
+		}
+	}
 	st.AppRules = slices.Clone(st.AppRules)
 	if st.PersonalVPN.TLSFragment != nil {
 		v := *st.PersonalVPN.TLSFragment

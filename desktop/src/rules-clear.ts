@@ -1,10 +1,16 @@
-import type { DomainRule } from "./api";
-import type { RuleSource } from "./rules-groups";
+import type { AppRule, DomainRule } from "./api";
+import type { RuleSection } from "./rules-groups";
 
-export function ruleClearSnapshot(rules: DomainRule[], source: RuleSource): string[] {
+export function ruleClearSnapshot(rules: (DomainRule | AppRule)[], source: RuleSection): string[] {
   return [
     ...new Set(
-      rules.filter((r) => (r.source === "auto" ? "auto" : "manual") === source).map((r) => r.id),
+      rules
+        .filter((r) =>
+          source === "apps"
+            ? "processName" in r
+            : "pattern" in r && (r.source === "auto" ? "auto" : "manual") === source,
+        )
+        .map((r) => r.id),
     ),
   ];
 }
@@ -19,22 +25,28 @@ export function ruleClearError(error: unknown): string {
 interface ClearRulesActions {
   open(title: string, html: string, onClose?: () => void): void;
   close(): void;
-  clear(source: RuleSource, ids: string[]): Promise<number | false>;
+  clear(source: RuleSection, ids: string[]): Promise<number | false>;
   notify(message: string, error?: boolean): void;
 }
 
 export function showRulesClearConfirmation(
-  source: RuleSource,
+  source: RuleSection,
   ids: string[],
   actions: ClearRulesActions,
 ) {
   if (!ids.length) return;
-  const label = source === "auto" ? "автоматические" : "ручные";
+  const label =
+    source === "auto"
+      ? "автоматические правила"
+      : source === "apps"
+        ? "правила приложений"
+        : "ручные правила";
   const previousFocus = document.activeElement;
   actions.open(
-    `Очистить ${label} правила?`,
+    `Очистить ${label}?`,
     `
-    <p>Будут удалены ${label} доменные правила: <strong>${ids.length}</strong>.</p>
+    <p>Будут удалены ${label}: <strong>${ids.length}</strong>.</p>
+    ${source === "apps" ? '<p class="muted">Удалятся маршруты и запреты приложений, включая выключенные. Доменные правила сохранятся; новые соединения приложений пойдут по оставшимся правилам.</p>' : ""}
     <p class="muted">Очистка всей секции включает правила, скрытые поиском и фильтрами.
     Новые правила, появившиеся после открытия этого окна, сохранятся.</p>
     ${source === "auto" ? '<p class="muted">При включённом автоматическом запоминании новые правила могут появиться снова.</p>' : ""}

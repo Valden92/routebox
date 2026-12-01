@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/Valden92/routebox/internal/apps"
 	"github.com/Valden92/routebox/internal/config"
+	"github.com/Valden92/routebox/internal/geoip"
 	"github.com/Valden92/routebox/internal/network"
 	"github.com/Valden92/routebox/internal/nm"
 	"github.com/Valden92/routebox/internal/ping"
@@ -54,6 +56,9 @@ type Server struct {
 	fetchSubscription func(context.Context, string) (subscription.FetchResult, error)
 	// Test fixture; nil uses the production site probe below.
 	siteReport func(context.Context, string) probe.SiteReport
+	geoOnce    sync.Once
+	geoDB      *geoip.Manager
+	geoLookup  func(context.Context, string) geoip.Result
 }
 
 func NewServer(store *config.Store, sb *singbox.Manager) *Server {
@@ -239,6 +244,10 @@ func (s *Server) routes() {
 		r.Delete("/{id}", s.deleteSubscription)
 	})
 	r.Post("/api/connection-rules", s.connectionRule)
+	r.Get("/api/geoip", s.geoSettings)
+	r.Post("/api/geoip/database", s.geoUpdateDatabase)
+	r.Post("/api/geoip/preview", s.geoPreview)
+	r.Put("/api/geoip", s.geoSaveSettings)
 	r.Route("/api/rules", func(r chi.Router) {
 		r.Get("/", s.listRules)
 		r.Post("/", s.addRule)
@@ -253,7 +262,7 @@ func (s *Server) routes() {
 	s.router = r
 }
 
-const apiVersion = 9
+const apiVersion = 10
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]string{"status": "ok"})
@@ -277,6 +286,8 @@ func (s *Server) version(w http.ResponseWriter, _ *http.Request) {
 			"tls-fragment",
 			"application-block",
 			"connection-rule-controls",
+			"geoip-automation",
+			"application-rules-clear",
 		},
 	})
 }
@@ -1442,6 +1453,7 @@ type autoCheckResp struct {
 	Reapplied     bool              `json:"reapplied"`
 	SuggestedPath config.RoutePath  `json:"suggestedPath,omitempty"`
 	Message       string            `json:"message,omitempty"`
+	GeoIP         *geoip.Result     `json:"geoip,omitempty"`
 }
 
 func (s *Server) autoCheckRule(w http.ResponseWriter, r *http.Request) {
@@ -1564,13 +1576,10 @@ func (s *Server) autoLearnHost(ctx context.Context, raw string, allowReapply, ba
 	if blocked, ok := routing.BlockingDomainRule(s.Store.Get().DomainRules, host); ok {
 		return autoCheckResp{Host: host, Rule: blocked, Message: "Домен запрещён правилом «" + blocked.Pattern + "»; проверка путей не выполнялась"}, nil
 	}
+	geo := s.geoResult(ctx, host)
 	report := s.checkSiteReport(ctx, host)
-	best, hasBest := probe.BestAvailablePath(report)
 	now := time.Now()
-	resp := autoCheckResp{Host: host, Report: report}
-	if hasBest {
-		resp.SuggestedPath = best
-	}
+	resp := autoCheckResp{Host: host, Report: report, GeoIP: &geo}
 
 	var routeChanged bool
 	var reapplyNeeded bool
@@ -1589,10 +1598,42 @@ func (s *Server) autoLearnHost(ctx context.Context, raw string, allowReapply, ba
 			return
 		}
 		idx := routing.FindDomainRuleIndex(cur.DomainRules, host)
+		decision := geoip.Evaluate(cur.GeoIP, host, geo)
+		best, hasBest := geoBestPath(report, decision)
+		if hasBest {
+			resp.SuggestedPath = best
+		}
+		if !hasBest && cur.GeoIP.Enabled {
+			resp.Message = "Нет доступного маршрута, разрешённого географической политикой"
+		}
 		if idx >= 0 {
 			ruleFound = true
 			cur.DomainRules[idx].LastCheckedAt = now
 			cur.DomainRules[idx].CheckCount++
+			if cur.DomainRules[idx].Source == "auto" {
+				copyGeo := geo.Clone()
+				cur.DomainRules[idx].GeoIP = &copyGeo
+			}
+			if cur.GeoIP.Enabled && cur.DomainRules[idx].Source == "auto" {
+				if hasBest {
+					if cur.DomainRules[idx].Path != best {
+						cur.DomainRules[idx].Path = best
+						routeChanged = true
+						reapplyNeeded = true
+					}
+					cur.DomainRules[idx].LastSuccessAt = now
+					cur.DomainRules[idx].LastError = ""
+				} else {
+					cur.DomainRules[idx].LastError = resp.Message
+					if slices.Contains(decision.Forbidden, string(cur.DomainRules[idx].Path)) && cur.DomainRules[idx].Enabled {
+						cur.DomainRules[idx].Enabled = false
+						routeChanged = true
+						reapplyNeeded = true
+					}
+				}
+				rule = cur.DomainRules[idx]
+				return
+			}
 			current := probe.ResultForPath(report, cur.DomainRules[idx].Path)
 			switch {
 			case current != nil && current.Skipped:
@@ -1626,7 +1667,7 @@ func (s *Server) autoLearnHost(ctx context.Context, raw string, allowReapply, ba
 		}
 		ruleFound = true
 		routeChanged = true
-		reapplyNeeded = best != config.RouteDirect
+		reapplyNeeded = cur.GeoIP.Enabled || best != config.RouteDirect
 		rule = config.DomainRule{
 			ID:            uuid.NewString(),
 			Pattern:       host,
@@ -1637,6 +1678,7 @@ func (s *Server) autoLearnHost(ctx context.Context, raw string, allowReapply, ba
 			LastCheckedAt: now,
 			LastSuccessAt: now,
 			CheckCount:    1,
+			GeoIP:         &geo,
 		}
 		cur.DomainRules = append(cur.DomainRules, rule)
 	})
@@ -1646,7 +1688,9 @@ func (s *Server) autoLearnHost(ctx context.Context, raw string, allowReapply, ba
 	resp.Rule = rule
 	resp.Changed = routeChanged
 	if !ruleFound {
-		resp.Message = "Домен недоступен по доступным сейчас путям"
+		if resp.Message == "" {
+			resp.Message = "Домен недоступен по доступным сейчас путям"
+		}
 		return resp, nil
 	}
 	if reapplyNeeded && allowReapply && (!background || s.Store.Get().AutoDetectRouting) {
@@ -1664,6 +1708,14 @@ func (s *Server) passiveLearnWorkHost(raw string) (bool, error) {
 	if host == "" {
 		return false, errEmptyHost
 	}
+	initial := s.Store.Get()
+	if !initial.AutoDetectRouting {
+		return false, nil
+	}
+	if _, blocked := routing.BlockingDomainRule(initial.DomainRules, host); blocked {
+		return false, nil
+	}
+	geo := s.geoResult(context.Background(), host)
 	now := time.Now()
 	changed := false
 	err := s.Store.Update(func(cur *config.Settings) {
@@ -1674,12 +1726,23 @@ func (s *Server) passiveLearnWorkHost(raw string) (bool, error) {
 			return
 		}
 		idx := routing.FindDomainRuleIndex(cur.DomainRules, host)
+		decision := geoip.Evaluate(cur.GeoIP, host, geo)
+		if slices.Contains(decision.Forbidden, "work") || decision.Preferred != "" && decision.Preferred != "work" {
+			if idx >= 0 && cur.DomainRules[idx].Source == "auto" && cur.DomainRules[idx].Enabled && slices.Contains(decision.Forbidden, string(cur.DomainRules[idx].Path)) {
+				cur.DomainRules[idx].Enabled = false
+				cur.DomainRules[idx].LastError = "Маршрут запрещён географической политикой"
+				changed = true
+			}
+			return
+		}
 		if idx >= 0 {
 			r := &cur.DomainRules[idx]
 			if r.Source != "auto" {
 				return
 			}
 			r.LastCheckedAt = now
+			copyGeo := geo.Clone()
+			r.GeoIP = &copyGeo
 			r.LastSuccessAt = now
 			r.LastError = ""
 			r.CheckCount++
@@ -1699,6 +1762,7 @@ func (s *Server) passiveLearnWorkHost(raw string) (bool, error) {
 			LastCheckedAt: now,
 			LastSuccessAt: now,
 			CheckCount:    1,
+			GeoIP:         &geo,
 		})
 		changed = true
 	})

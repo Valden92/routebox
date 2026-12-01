@@ -12,7 +12,7 @@ use tauri::{Emitter, Manager};
 
 const API_ADDR: &str = "127.0.0.1:47891";
 /// Согласовано с desktop/src/status-ui.ts (MIN_API_VERSION).
-const MIN_API_VERSION: u64 = 9;
+const MIN_API_VERSION: u64 = 10;
 
 #[derive(Default)]
 struct CloseGate(AtomicU8);

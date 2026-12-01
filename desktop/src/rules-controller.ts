@@ -1,6 +1,6 @@
 import { ApiError, type RuleAction, type RulesResponse, type RuleAdditionStatus } from "./api";
 
-import type { RuleSource } from "./rules-groups";
+import type { RuleSection } from "./rules-groups";
 
 export interface NewRule {
   pattern: string;
@@ -11,7 +11,7 @@ export interface RulesView {
   data: RulesResponse | null;
   adding: boolean;
   deleting: number;
-  clearing: RuleSource | null;
+  clearing: RuleSection | null;
   updating: string[];
 }
 
@@ -25,7 +25,7 @@ interface RulesTransport {
   add(rule: NewRule): Promise<unknown>;
   remove(id: string): Promise<unknown>;
   update?(id: string, patch: RuleUpdate): Promise<unknown>;
-  clear?(source: RuleSource, ids: string[]): Promise<{ deleted: number }>;
+  clear?(source: RuleSection, ids: string[]): Promise<{ deleted: number }>;
 }
 
 /** Keeps pending deletions hidden even when a background poll finishes. */
@@ -34,7 +34,7 @@ export class RulesController {
   private adding = false;
   private deleting = new Set<string>();
   private updating = new Map<string, RuleUpdate>();
-  private clearing: RuleSource | null = null;
+  private clearing: RuleSection | null = null;
   private revision = 0;
   private loading: Promise<void> | null = null;
   private reloadRequested = false;
@@ -164,7 +164,7 @@ export class RulesController {
     }
   }
 
-  async clear(source: RuleSource, ids: string[]): Promise<number | false> {
+  async clear(source: RuleSection, ids: string[]): Promise<number | false> {
     if (this.clearing || this.adding || this.deleting.size || this.updating.size || !ids.length)
       return false;
     if (!this.transport.clear) throw new Error("Очистка правил недоступна");
@@ -175,7 +175,10 @@ export class RulesController {
     this.emit();
     const forget = () => {
       if (this.data)
-        this.data = { ...this.data, domains: this.data.domains.filter((r) => !selected.has(r.id)) };
+        this.data =
+          source === "apps"
+            ? { ...this.data, apps: this.data.apps.filter((r) => !selected.has(r.id)) }
+            : { ...this.data, domains: this.data.domains.filter((r) => !selected.has(r.id)) };
     };
     try {
       const result = await this.transport.clear(source, [...selected]);

@@ -30,6 +30,7 @@ export interface DataPreview {
   requiresReconnect: boolean;
   currentEventHistoryLimit: number;
   changes: {
+    geoipDisabled?: number;
     domains: ChangeSet;
     apps: ChangeSet;
     subscriptions: ChangeSet;
@@ -130,6 +131,7 @@ export function previewMarkup(preview: DataPreview): string {
       })
       .join("")}</div>
     <p>Настройки: ${preview.changes.preferences.map(escapeHtml).join(", ") || "без изменений"}.</p>
+    ${preview.changes.geoipDisabled ? `<p class="transfer-warning">Географическая политика отключит автоматические правила: ${preview.changes.geoipDisabled}. Географию потребуется проверить заново; ручные правила сохранятся.</p>` : ""}
     <p class="transfer-warning">${preview.requiresReconnect ? "Изменения применятся сразу. VPN может переподключиться." : "Данные сохранятся сразу. Выключенный VPN останется выключенным."}</p>
     <p class="muted">Лимит истории событий: ${preview.currentEventHistoryLimit} → ${preview.changes.eventHistoryLimit}. Старые записи сверх нового лимита удалятся. Сама история событий в копию не входит.</p>`;
 }

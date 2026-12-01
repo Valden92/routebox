@@ -184,6 +184,7 @@
           <p id="auto-routing-status" class="muted" role="status" aria-live="polite">
             Загрузка настройки…
           </p>
+          <details id="geoip-settings" class="rules-section"></details>
           <form id="form-auto-rule" class="inline-form">
             <input name="url" placeholder="Сайт для авто-проверки: web.telegram.org" required />
             <button type="submit" id="btn-auto-rule">Проверить и запомнить</button>
@@ -241,6 +242,15 @@
             <summary>
               <span>Правила приложений</span
               ><span id="app-rules-count" class="rules-group-count"></span>
+              <button
+                type="button"
+                id="btn-clear-app-rules"
+                class="secondary small rules-clear"
+                aria-label="Очистить правила приложений"
+                disabled
+              >
+                Очистить
+              </button>
             </summary>
             <div class="rules-section-body">
               <p class="muted app-rules-hint">

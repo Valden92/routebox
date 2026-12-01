@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Valden92/routebox/internal/config"
+	"github.com/Valden92/routebox/internal/geoip"
 	"github.com/Valden92/routebox/internal/routing"
 	"github.com/Valden92/routebox/internal/subscription"
 )
@@ -19,11 +20,12 @@ import (
 // The portable schema deliberately has no binary paths, API credentials,
 // encryption-at-rest keys, OS interface configuration or running-process state.
 type Preferences struct {
-	AutoDetectRouting    bool   `json:"autoDetectRouting"`
-	AutoConnect          bool   `json:"autoConnect"`
-	TLSFragment          bool   `json:"tlsFragment"`
-	ActiveSubscriptionID string `json:"activeSubscriptionId"`
-	EventHistoryLimit    int    `json:"eventHistoryLimit"`
+	GeoIP                geoip.Policy `json:"geoip"`
+	AutoDetectRouting    bool         `json:"autoDetectRouting"`
+	AutoConnect          bool         `json:"autoConnect"`
+	TLSFragment          bool         `json:"tlsFragment"`
+	ActiveSubscriptionID string       `json:"activeSubscriptionId"`
+	EventHistoryLimit    int          `json:"eventHistoryLimit"`
 }
 
 type SavedSubscription struct {
@@ -70,6 +72,9 @@ func ValidateUI(values map[string]string) error {
 func ValidID(id string) bool { return safeID.MatchString(id) }
 
 func Validate(p Payload) error {
+	if _, err := p.Preferences.GeoIP.Normalized(); err != nil {
+		return ErrFormat
+	}
 	if p.Version != 1 || p.CreatedAt.IsZero() || p.Preferences.EventHistoryLimit < 1 || p.Preferences.EventHistoryLimit > 10000 {
 		return ErrFormat
 	}
@@ -167,9 +172,16 @@ func Decode(data []byte) (Payload, error) {
 // fetching providers or repairing selected nodes as a side effect.
 func Build(st config.Settings, caches map[string]subscription.Cache, ui map[string]string, eventLimit int) (Payload, error) {
 	p := Payload{Version: 1, CreatedAt: time.Now().UTC(), Preferences: Preferences{
+		GeoIP:             st.GeoIP.Clone(),
 		AutoDetectRouting: st.AutoDetectRouting, AutoConnect: st.PersonalVPN.AutoConnect,
 		TLSFragment: st.PersonalVPN.FragmentTLS(), ActiveSubscriptionID: st.PersonalVPN.ActiveSubscriptionID, EventHistoryLimit: eventLimit,
 	}, DomainRules: slices.Clone(st.DomainRules), AppRules: slices.Clone(st.AppRules), UI: maps.Clone(ui)}
+	for i := range p.DomainRules {
+		if p.DomainRules[i].GeoIP != nil {
+			evidence := p.DomainRules[i].GeoIP.Clone()
+			p.DomainRules[i].GeoIP = &evidence
+		}
+	}
 	for _, sub := range st.Subscriptions {
 		cache, ok := caches[sub.ID]
 		if !ok {
@@ -193,6 +205,15 @@ type Prepared struct {
 	EventHistoryLimit int
 }
 
+func disableImportedGeoRule(rule *config.DomainRule, policy geoip.Policy) bool {
+	if rule.Source != "auto" || !rule.Enabled || !slices.Contains(geoip.Evaluate(policy, rule.Pattern, geoip.Result{}).Forbidden, string(rule.Path)) {
+		return false
+	}
+	rule.Enabled = false
+	rule.LastError = "Проверьте географию после импорта перед включением маршрута"
+	return true
+}
+
 // Prepare copies routing preferences while retaining the target host's runtime,
 // paths, API address and independent system VPN configuration.
 func Prepare(p Payload, target config.Settings) (Prepared, error) {
@@ -204,6 +225,7 @@ func Prepare(p Payload, target config.Settings) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, err
 	}
+	policy, _ := p.Preferences.GeoIP.Normalized()
 	for _, rule := range p.AppRules {
 		if rule.Enabled && rule.Path == config.RouteBlock && routing.ProtectedRouterProcess(rule.ProcessName, target) {
 			return Prepared{}, ErrFormat
@@ -225,12 +247,16 @@ func Prepare(p Payload, target config.Settings) (Prepared, error) {
 	result.Settings.DomainRules = p.DomainRules
 	for i := range result.Settings.DomainRules {
 		result.Settings.DomainRules[i].ID = uuid.NewString()
+		// A transferred lookup is historical, not evidence about the target's DNS.
+		rule := &result.Settings.DomainRules[i]
+		disableImportedGeoRule(rule, policy)
 	}
 	result.Settings.AppRules = p.AppRules
 	for i := range result.Settings.AppRules {
 		result.Settings.AppRules[i].ID = uuid.NewString()
 	}
 	result.Settings.AutoDetectRouting = p.Preferences.AutoDetectRouting
+	result.Settings.GeoIP, _ = p.Preferences.GeoIP.Normalized()
 	result.Settings.PersonalVPN.ActiveSubscriptionID = remap[p.Preferences.ActiveSubscriptionID]
 	result.Settings.PersonalVPN.AutoConnect = p.Preferences.AutoConnect
 	fragment := p.Preferences.TLSFragment

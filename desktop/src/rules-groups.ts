@@ -12,6 +12,7 @@ export const rulePaths = [
   { key: "block", title: "Запрет" },
 ] as const;
 export type RuleSource = (typeof ruleSources)[number]["key"];
+export type RuleSection = RuleSource | "apps";
 type RouteGroupKey = `${RuleSource}-${RuleAction}`;
 export type RuleGroupKey =
   "apps" | RuleSource | RouteGroupKey | `${RouteGroupKey}:domain:${string}`;
