@@ -43,7 +43,8 @@ CI проверяет amd64 на Ubuntu 24.04. Локальная сборка �
 Hooks отказывают в установке/обновлении/удалении при работающем демоне Router BOX.
 Они не завершают процессы. После установки выдаются capabilities только двум
 комплектным сетевым бинарникам; UI и демон работают без root. Настройка NM касается
-только `tun100`, системный VPN сохраняет управление NetworkManager.
+только `tun100`: запись добавляется через `unmanaged-devices+=`, сохраняя ранее
+заданные исключения администратора. Системный VPN сохраняет управление NetworkManager.
 Применяется reload конфигурации NM без перезапуска службы или соединений.
 Правила polkit используют существующее ограничение проекта; systemd-сервиса,
 автозапуска и фонового режима пакет не добавляет.
@@ -70,3 +71,4 @@ Hooks отказывают в установке/обновлении/удале
 Источники: [Tauri — Debian](https://v2.tauri.app/distribute/debian/),
 [Debian — maintainer scripts](https://www.debian.org/doc/debian-policy/ch-maintainerscripts.html),
 [NetworkManager — nmcli](https://networkmanager.dev/docs/api/latest/nmcli.html).
+Синтаксис дополнения списка: [NetworkManager.conf](https://networkmanager.dev/docs/api/latest/NetworkManager.conf.html).

@@ -104,7 +104,7 @@ test("assembles an installable deb with private runtime, menu entry and no user 
     join(unpacked, "etc/NetworkManager/conf.d/99-vpn-router.conf"),
     "utf8",
   );
-  assert.match(config, /unmanaged-devices=interface-name:tun100\n/);
+  assert.match(config, /unmanaged-devices\+=interface-name:tun100\n/);
   assert.doesNotMatch(config, /type:tun|interface-name:tun0\b/);
 });
 
