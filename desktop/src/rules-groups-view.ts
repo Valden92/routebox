@@ -14,11 +14,13 @@ export class RulesGroupsView {
   private busy = false;
   private totals: Partial<Record<RuleSource, number>> = {};
   private readonly details: HTMLDetailsElement[];
+  private readonly appToggle = new AbortController();
 
   constructor(
     private readonly root: HTMLElement,
     storage?: Pick<Storage, "getItem" | "setItem">,
     private readonly onClear?: (source: RuleSource) => void,
+    appSection?: HTMLDetailsElement,
   ) {
     this.disclosure = new RulesDisclosure(storage);
     root.innerHTML = ruleSources
@@ -48,14 +50,26 @@ export class RulesGroupsView {
         this.onClear?.(button.dataset.clearSource as RuleSource);
       });
     });
-    this.details = [...root.querySelectorAll<HTMLDetailsElement>("[data-rule-group]")];
+    this.details = [
+      ...root.querySelectorAll<HTMLDetailsElement>("[data-rule-group]"),
+      ...(appSection ? [appSection] : []),
+    ];
     for (const details of this.details) {
       const key = details.dataset.ruleGroup as RuleGroupKey;
       details.open = this.disclosure.open(key);
-      details.addEventListener("toggle", () => {
-        if (details.open !== this.disclosure.open(key)) this.disclosure.set(key, details.open);
-      });
+      details.addEventListener(
+        "toggle",
+        () => {
+          if (details.open !== this.disclosure.open(key)) this.disclosure.set(key, details.open);
+        },
+        key === "apps" ? { signal: this.appToggle.signal } : undefined,
+      );
     }
+  }
+
+  dispose() {
+    // The application section lives outside root and survives a UI import.
+    this.appToggle.abort();
   }
 
   render(
@@ -64,7 +78,10 @@ export class RulesGroupsView {
     renderList: (list: HTMLElement, rules: DomainRule[], empty: string) => void,
   ) {
     // Capture a click whose native toggle event is still queued before refreshing.
-    for (const details of this.root.querySelectorAll<HTMLDetailsElement>("[data-rule-group]")) {
+    for (const details of [
+      ...this.root.querySelectorAll<HTMLDetailsElement>("[data-rule-group]"),
+      ...this.details.filter((item) => item.dataset.ruleGroup === "apps"),
+    ]) {
       const key = details.dataset.ruleGroup as RuleGroupKey;
       if (details.open !== this.disclosure.open(key)) this.disclosure.set(key, details.open);
     }

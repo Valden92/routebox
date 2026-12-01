@@ -1605,3 +1605,20 @@ button.secondary:not(:disabled) {
     grid-template-columns: 1fr;
   }
 }
+
+.connection-deny-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.8rem 0;
+}
+.connection-deny-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.connection-deny-actions small {
+  display: inline-block;
+}

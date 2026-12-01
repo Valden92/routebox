@@ -63,21 +63,24 @@ describe("rule groups", () => {
   });
 });
 describe("disclosure state", () => {
-  it("initially expands sources and collapses path groups", () => {
+  it("initially collapses every section and path group", () => {
     const state = new RulesDisclosure();
-    expect(state.open("auto")).toBe(true);
-    expect(state.open("manual")).toBe(true);
+    expect(state.open("auto")).toBe(false);
+    expect(state.open("manual")).toBe(false);
     expect(state.open("auto-personal")).toBe(false);
+    expect(state.open("apps")).toBe(false);
   });
   it("keeps independent choices across reloads", () => {
     const saved = storage();
     const state = new RulesDisclosure(saved);
     state.set("auto", false);
     state.set("manual-work", true);
+    state.set("apps", true);
     const restored = new RulesDisclosure(saved);
     expect(restored.open("auto")).toBe(false);
-    expect(restored.open("manual")).toBe(true);
+    expect(restored.open("manual")).toBe(false);
     expect(restored.open("manual-work")).toBe(true);
+    expect(restored.open("apps")).toBe(true);
     expect(restored.open("manual-personal")).toBe(false);
   });
   it("reveals matches temporarily, preserves toggles on polls, restores layout on clear", () => {
@@ -106,7 +109,7 @@ describe("disclosure state", () => {
     '{"version":2,"open":{"auto":false}}',
     '{"version":1,"open":null}',
   ])("uses defaults for invalid state: %s", (raw) => {
-    expect(new RulesDisclosure(storage(raw)).open("auto")).toBe(true);
+    expect(new RulesDisclosure(storage(raw)).open("auto")).toBe(false);
   });
   it("ignores unknown keys and nonboolean values", () => {
     const state = new RulesDisclosure(
@@ -115,7 +118,7 @@ describe("disclosure state", () => {
       ),
     );
     expect(state.open("auto")).toBe(false);
-    expect(state.open("manual")).toBe(true);
+    expect(state.open("manual")).toBe(false);
     expect(state.open("auto-personal")).toBe(true);
   });
   it("works in memory when storage throws", () => {

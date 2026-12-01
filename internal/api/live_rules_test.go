@@ -190,3 +190,31 @@ func TestDenyPublicationAndRemovalPreserveCore(t *testing.T) {
 		t.Fatalf("deny removal: %v %v", changed, err)
 	}
 }
+
+func TestApplicationDenyPublicationDoesNotReplaceCore(t *testing.T) {
+	l, st := liveRuleFixture(t)
+	original := append([]byte(nil), l.core...)
+	st.AppRules = []config.AppRule{{ID: "deny", ProcessName: "fixture-browser", Path: config.RouteBlock, Enabled: true}}
+	validate := func(_ context.Context, path string) error {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return singbox.ValidateConfigBytes(body, false)
+	}
+	if _, changed, publishErr := l.publish(context.Background(), st, validate); publishErr != nil || !changed {
+		t.Fatal("deny did not publish", publishErr)
+	}
+	body, err := os.ReadFile(l.configPath)
+	if err != nil || !bytes.Equal(body, original) {
+		t.Fatal("deny replaced the core config", err)
+	}
+	st.AppRules[0].Enabled = false
+	if _, changed, publishErr := l.publish(context.Background(), st, validate); publishErr != nil || !changed {
+		t.Fatal("unblock did not publish", publishErr)
+	}
+	body, err = os.ReadFile(l.configPath)
+	if err != nil || !bytes.Equal(body, original) {
+		t.Fatal("unblock replaced core config", err)
+	}
+}

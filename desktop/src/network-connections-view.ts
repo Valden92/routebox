@@ -1,3 +1,5 @@
+import { ConnectionRuleControls } from "./connection-controls";
+import type { EventRetentionModal } from "./events-retention";
 import { api, type NetworkApp, type RoutePath } from "./api";
 import { appRouteOptions, appRouteAvailability, appRuleRoutes } from "./app-rules";
 import {
@@ -24,6 +26,7 @@ import {
 
 export class NetworkConnectionsView {
   private readonly controller: ConnectionsController;
+  private readonly controls: ConnectionRuleControls;
   private state: ConnectionsState = {
     apps: null,
     pending: false,
@@ -45,6 +48,7 @@ export class NetworkConnectionsView {
     private readonly root: HTMLElement,
     private readonly notify: (message: string, error?: boolean) => void,
     private readonly onRuleChanged: () => Promise<unknown>,
+    modal: EventRetentionModal,
     scan = (signal?: AbortSignal) => api<NetworkApp[]>("/api/apps", { signal }),
     private readonly saveRoute = (name: string, path: RoutePath) =>
       api("/api/rules", {
@@ -52,10 +56,17 @@ export class NetworkConnectionsView {
         body: JSON.stringify({ processName: name, path }),
       }),
   ) {
-    this.controller = new ConnectionsController(scan, (state) => {
-      this.state = state;
-      this.render();
-    });
+    this.controls = new ConnectionRuleControls(modal, notify, onRuleChanged, () => this.render());
+    this.controller = new ConnectionsController(
+      async (signal) => {
+        const [apps] = await Promise.all([scan(signal), this.controls.refresh()]);
+        return apps;
+      },
+      (state) => {
+        this.state = state;
+        this.render();
+      },
+    );
     this.root
       .querySelector<HTMLButtonElement>("#btn-scan-apps")!
       .addEventListener("click", () => void this.controller.refresh());
@@ -75,6 +86,7 @@ export class NetworkConnectionsView {
       .addEventListener("click", () => this.controller.cancelMeasurement());
     new MutationObserver(() => {
       if (!this.root.classList.contains("active")) this.controller.cancelMeasurement();
+      else void this.controls.refresh();
     }).observe(this.root, { attributes: true, attributeFilter: ["class"] });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) this.controller.cancelMeasurement();
@@ -155,9 +167,11 @@ export class NetworkConnectionsView {
     if (state.apps === null) return;
     const apps = filterNetworkApps(state.apps, filters);
     status.textContent += ` · Показано групп: ${apps.length} из ${state.apps.length}`;
+    this.controls.beginRender();
     list.innerHTML = apps.length
       ? apps.map((app) => this.appMarkup(app)).join("")
       : `<p class="muted">${state.apps.length ? "По заданным фильтрам сокетов нет." : "TCP/UDP-сокеты не найдены."}</p>`;
+    this.controls.bind(list);
     list.querySelectorAll<HTMLButtonElement>("[data-route-process]").forEach((button) => {
       button.addEventListener("click", async () => {
         const name = button.dataset.routeProcess!;
@@ -218,6 +232,7 @@ export class NetworkConnectionsView {
           ${socket.domain ? `<div class="connection-domain">Узел: <strong>${escapeHtml(socket.domain)}</strong></div>` : meaning.kind !== "ports" ? '<div class="connection-domain muted">Имя узла не определено</div>' : ""}
           <p>${escapeHtml(meaning.description)}</p>
           ${observation}
+          ${socket.domain ? this.controls.domainMarkup(socket.domain) : ""}
           ${hint ? `<p class="muted connection-service">${escapeHtml(hint)}</p>` : ""}
           ${this.state.activity && meaning.kind === "connections" ? `<p class="connection-activity">${escapeHtml(socketActivityText(this.state.activity.sockets.get(activityKey(app, socket))))}</p>` : ""}
         </div>
@@ -234,7 +249,7 @@ export class NetworkConnectionsView {
       <summary>Создать или обновить правило приложения</summary>
       <div class="connection-route-review">
         <p>Выбранный маршрут — для новых соединений всех процессов с именем <strong>${escapeHtml(app.processName)}</strong>, включая другие PID. Доменные правила и запреты имеют приоритет; уже открытые соединения сохранят прежний маршрут. Сохранение обновит правило по этому имени, если оно уже существует, и включит его.</p>
-        <div class="connection-route-actions"><label>Маршрут <select data-route-choice="${escapeHtml(app.processName)}" ${this.pendingRules.has(app.processName) ? "disabled" : ""}>${appRouteOptions(this.selectedRoutes.get(app.processName) ?? "personal")}</select></label>
+        <div class="connection-route-actions"><label>Маршрут <select data-route-choice="${escapeHtml(app.processName)}" ${this.pendingRules.has(app.processName) ? "disabled" : ""}>${appRouteOptions(this.selectedRoutes.get(app.processName) ?? "personal", false)}</select></label>
         <button class="secondary small" data-route-process="${escapeHtml(app.processName)}" ${this.pendingRules.has(app.processName) ? "disabled" : ""}>${this.pendingRules.has(app.processName) ? "Сохранение…" : "Сохранить правило"}</button></div>
         <p class="connection-route-availability muted">${appRouteAvailability(this.selectedRoutes.get(app.processName) ?? "personal")} Редактирование и удаление: «Правила» → «Правила приложений».</p>
         ${this.savedRules.has(app.processName) ? `<span class="muted" role="status">Сохранено в этом сеансе: ${appRuleRoutes.find((route) => route.key === this.savedRules.get(app.processName))!.title}</span>` : ""}
@@ -247,6 +262,7 @@ export class NetworkConnectionsView {
         ${this.state.activity ? `<p class="connection-activity-summary">${escapeHtml(activitySummary(app, this.state.activity))}</p>` : ""}
         <div class="connection-process"><span class="muted">Файл программы</span><code>${escapeHtml(app.execPath || "Путь процесса недоступен")}</code></div>
         ${ruleEditor}
+        ${app.pid > 0 ? this.controls.appMarkup(app.processName) : ""}
         ${sockets ? `<ul class="connection-sockets">${rows}</ul>` : '<p class="muted">Подробности сокетов недоступны. Перезапустите приложение через make dev.</p>'}
       </div>
     </details>`;

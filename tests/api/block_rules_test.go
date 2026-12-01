@@ -55,7 +55,7 @@ func TestBlockValidationDoesNotChangeRules(t *testing.T) {
 			{ID: "ip", Pattern: "127.0.0.1", Path: config.RouteDirect, Enabled: true},
 			{ID: "deny", Pattern: "ads.test", Path: config.RouteBlock, Source: "manual", Enabled: true},
 		}
-		st.AppRules = []config.AppRule{{ID: "app", ProcessName: "fixture", Path: config.RouteDirect, Enabled: true}}
+		st.AppRules = []config.AppRule{{ID: "app", ProcessName: "sing-box", Path: config.RouteDirect, Enabled: true}}
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestBlockValidationDoesNotChangeRules(t *testing.T) {
 	}{
 		{"POST", "/api/rules", map[string]any{"pattern": "*", "path": "block"}},
 		{"POST", "/api/rules", map[string]any{"pattern": "127.0.0.1", "path": "block"}},
-		{"POST", "/api/rules", map[string]any{"processName": "fixture", "path": "block"}},
+		{"POST", "/api/rules", map[string]any{"processName": "sing-box", "path": "block"}},
 		{"PUT", "/api/rules/app", map[string]any{"path": "block"}},
 		{"PUT", "/api/rules/ip", map[string]any{"path": "block"}},
 		{"PUT", "/api/rules/deny", map[string]any{"pattern": "bad..example.com"}},

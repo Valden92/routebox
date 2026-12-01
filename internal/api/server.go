@@ -238,6 +238,7 @@ func (s *Server) routes() {
 		r.Put("/{id}", s.updateSubscription)
 		r.Delete("/{id}", s.deleteSubscription)
 	})
+	r.Post("/api/connection-rules", s.connectionRule)
 	r.Route("/api/rules", func(r chi.Router) {
 		r.Get("/", s.listRules)
 		r.Post("/", s.addRule)
@@ -252,7 +253,7 @@ func (s *Server) routes() {
 	s.router = r
 }
 
-const apiVersion = 8
+const apiVersion = 9
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]string{"status": "ok"})
@@ -274,6 +275,8 @@ func (s *Server) version(w http.ResponseWriter, _ *http.Request) {
 			"node-auto-select",
 			"node-auto-select-cancel",
 			"tls-fragment",
+			"application-block",
+			"connection-rule-controls",
 		},
 	})
 }
@@ -1221,15 +1224,15 @@ func (s *Server) addRule(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	if req.ProcessName != "" && req.Path != config.RouteDirect && req.Path != config.RouteWork && req.Path != config.RoutePersonal {
-		http.Error(w, "для приложения выберите обычную сеть, системный или личный VPN", http.StatusBadRequest)
+	if req.ProcessName != "" && req.Path != config.RouteDirect && req.Path != config.RouteWork && req.Path != config.RoutePersonal && req.Path != config.RouteBlock {
+		http.Error(w, "для приложения выберите обычную сеть, системный VPN, личный VPN или запрет", http.StatusBadRequest)
 		return
 	}
-	if req.Path == config.RouteBlock {
-		if req.ProcessName != "" {
-			http.Error(w, "запрет пока доступен только для доменных правил", http.StatusBadRequest)
-			return
-		}
+	if req.ProcessName != "" && req.Path == config.RouteBlock && routing.ProtectedRouterProcess(req.ProcessName, s.Store.Get()) {
+		writeJSONError(w, 400, "router_process_protected", "Нельзя запретить соединения сетевого ядра Router BOX")
+		return
+	}
+	if req.Path == config.RouteBlock && req.ProcessName == "" {
 		pattern, err := routing.NormalizeBlockPattern(req.Pattern)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -1243,6 +1246,10 @@ func (s *Server) addRule(w http.ResponseWriter, r *http.Request) {
 		if req.ProcessName != "" {
 			for i, existing := range st.AppRules {
 				if existing.ProcessName != req.ProcessName || existing.ExecPath != "" {
+					continue
+				}
+				// Keep the route available after a selected deny is disabled.
+				if (existing.Path == config.RouteBlock) != (req.Path == config.RouteBlock) {
 					continue
 				}
 				id = existing.ID
@@ -1361,8 +1368,15 @@ func (s *Server) updateRule(w http.ResponseWriter, r *http.Request) {
 			if st.AppRules[i].ID != id {
 				continue
 			}
-			if req.Path == config.RouteBlock {
-				validationErr = errors.New("запрет пока доступен только для доменных правил")
+			targetPath, targetEnabled := st.AppRules[i].Path, st.AppRules[i].Enabled
+			if req.Path != "" {
+				targetPath = req.Path
+			}
+			if req.Enabled != nil {
+				targetEnabled = *req.Enabled
+			}
+			if targetPath == config.RouteBlock && targetEnabled && routing.ProtectedRouterProcess(st.AppRules[i].ProcessName, *st) {
+				validationErr = errors.New("нельзя запретить соединения сетевого ядра Router BOX")
 				return
 			}
 			if req.Path != "" {

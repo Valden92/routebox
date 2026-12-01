@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Valden92/routebox/internal/config"
+	"github.com/Valden92/routebox/internal/routing"
 	"github.com/Valden92/routebox/internal/subscription"
 )
 
@@ -47,10 +48,20 @@ func LiveRuleFiles(st config.Settings, personal, work bool) (map[string][]byte, 
 	seen := map[string]bool{}
 	for _, app := range st.AppRules {
 		tag, available := pathTagIfAvailable(app.Path, personal, work)
-		if !app.Enabled || app.ProcessName == "" || !available || seen[app.ProcessName] {
+		if app.Path == config.RouteBlock {
+			tag, available = "block", !routing.ProtectedRouterProcess(app.ProcessName, st)
+		}
+		if !app.Enabled || app.ProcessName == "" || !available || seen[tag+"\x00"+app.ProcessName] {
 			continue
 		}
-		seen[app.ProcessName] = true
+		// App rejects are compiled independently from earlier allow rules.
+		if tag != "block" && seen[app.ProcessName] {
+			continue
+		}
+		if tag != "block" {
+			seen[app.ProcessName] = true
+		}
+		seen[tag+"\x00"+app.ProcessName] = true
 		apps[tag] = append(apps[tag], map[string]any{"process_name": []string{app.ProcessName}})
 	}
 	files := map[string][]byte{}
@@ -62,9 +73,6 @@ func LiveRuleFiles(st config.Settings, personal, work bool) (map[string][]byte, 
 			{"process_name": []string{"routebox-metadata"}, "invert": true},
 		}}
 		for kind, rules := range map[string][]map[string]any{"domains": domains[path], "apps": append([]map[string]any{never}, apps[path]...)} {
-			if path == "block" && kind == "apps" {
-				continue
-			}
 			if rules == nil {
 				rules = []map[string]any{}
 			}
@@ -115,14 +123,11 @@ func WriteLiveRouterConfig(path string, node *subscription.Node, st config.Setti
 			continue
 		}
 		for _, kind := range []string{"domains", "apps"} {
-			if tag == "block" && kind == "apps" {
-				continue
-			}
 			name := tag + "-" + kind
 			sets = append(sets, map[string]any{"type": "local", "tag": name, "format": "source", "path": filepath.Join(ruleDir, name+".json")})
 		}
 		if tag == "block" {
-			blockRoutes = append(blockRoutes, map[string]any{"rule_set": []string{"block-domains"}, "action": "reject"})
+			blockRoutes = append(blockRoutes, map[string]any{"rule_set": []string{"block-domains", "block-apps"}, "action": "reject"})
 			dnsRules = append(dnsRules, map[string]any{"rule_set": []string{"block-domains"}, "action": "reject"})
 			continue
 		}

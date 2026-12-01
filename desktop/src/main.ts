@@ -1374,7 +1374,12 @@ window.addEventListener("DOMContentLoaded", () => {
   } catch {
     // The rule UI also works without persistent browser storage.
   }
-  rulesGroupsView = new RulesGroupsView(el("#rules-groups"), rulesStorage, openClearRulesModal);
+  rulesGroupsView = new RulesGroupsView(
+    el("#rules-groups"),
+    rulesStorage,
+    openClearRulesModal,
+    el<HTMLDetailsElement>("#app-rules-section"),
+  );
   void setupShutdownNotice((message) => showToast(message, true)).catch(console.error);
 
   el<HTMLInputElement>("#auto-routing-enabled").addEventListener("change", async (event) => {
@@ -1636,10 +1641,19 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  new NetworkConnectionsView(el("#tab-apps"), showToast, () => loadRules(true));
+  new NetworkConnectionsView(el("#tab-apps"), showToast, () => loadRules(true), {
+    open: openModal,
+    close: closeModal,
+  });
   new EventsView(el("#tab-events"), showToast, { open: openModal, close: closeModal });
   new DataTransferView(el("#tab-data"), { open: openModal, close: closeModal }, async () => {
-    rulesGroupsView = new RulesGroupsView(el("#rules-groups"), rulesStorage, openClearRulesModal);
+    rulesGroupsView?.dispose();
+    rulesGroupsView = new RulesGroupsView(
+      el("#rules-groups"),
+      rulesStorage,
+      openClearRulesModal,
+      el<HTMLDetailsElement>("#app-rules-section"),
+    );
     rulesSignature = "";
     await Promise.all([
       loadSubscriptions(),

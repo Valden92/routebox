@@ -1,10 +1,4 @@
-import {
-  ApiError,
-  type RuleAction,
-  type RoutePath,
-  type RulesResponse,
-  type RuleAdditionStatus,
-} from "./api";
+import { ApiError, type RuleAction, type RulesResponse, type RuleAdditionStatus } from "./api";
 
 import type { RuleSource } from "./rules-groups";
 
@@ -22,7 +16,7 @@ export interface RulesView {
 }
 
 export interface RuleUpdate {
-  path?: RoutePath;
+  path?: RuleAction;
   enabled?: boolean;
 }
 

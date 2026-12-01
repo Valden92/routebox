@@ -161,9 +161,9 @@ func TestLiveConfigSharesDomainSetsWithDNSAndPreservesCoexist(t *testing.T) {
 		if err := json.Unmarshal(body, &cfg); err != nil {
 			t.Fatal(err)
 		}
-		count := 5
+		count := 6
 		if work {
-			count = 7
+			count = 8
 		}
 		if len(cfg.Route.Sets) != count {
 			t.Fatalf("sets=%d", len(cfg.Route.Sets))

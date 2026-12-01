@@ -73,7 +73,7 @@ func TestApplicationRuleAddPreservesExistingRulesAndRejectsUnknownRoutes(t *test
 		t.Fatal(err)
 	}
 	before := store.Get()
-	for _, path := range []string{"", "block", "unknown"} {
+	for _, path := range []string{"", "unknown"} {
 		code, raw := doJSON(t, ts, http.MethodPost, "/api/rules", map[string]string{"processName": "Fixture", "path": path})
 		if code != 400 || !reflect.DeepEqual(before, store.Get()) {
 			t.Fatalf("invalid route mutated settings: %d %s", code, raw)

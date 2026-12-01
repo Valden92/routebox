@@ -107,7 +107,7 @@ func TestPayloadValidationRejectsUnsafeReferencesAndUnknownFields(t *testing.T) 
 		}},
 		{"unknown UI token", func(p *transfer.Payload) { p.UI["api-token"] = "secret" }},
 		{"unsupported route", func(p *transfer.Payload) { p.DomainRules[0].Path = "unknown" }},
-		{"unsupported app block", func(p *transfer.Payload) { p.AppRules[0].Path = config.RouteBlock }},
+		{"unsupported app action", func(p *transfer.Payload) { p.AppRules[0].Path = "invalid-action" }},
 		{"zero history limit", func(p *transfer.Payload) { p.Preferences.EventHistoryLimit = 0 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -132,5 +132,23 @@ func TestPayloadValidationRejectsUnsafeReferencesAndUnknownFields(t *testing.T) 
 	withPath := append([]byte(`{"singBoxPath":"/untrusted/executable",`), body[1:]...)
 	if _, err = transfer.Decode(withPath); err == nil {
 		t.Fatal("unexpected binary override accepted")
+	}
+}
+
+func TestApplicationDenyRoundTripAndProtectedTarget(t *testing.T) {
+	st, caches, ui := payloadFixture(t)
+	st.AppRules[0].Path = config.RouteBlock
+	p, err := transfer.Build(st, caches, ui, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := config.DefaultSettings(t.TempDir())
+	prepared, err := transfer.Prepare(p, target)
+	if err != nil || prepared.Settings.AppRules[0].Path != config.RouteBlock {
+		t.Fatal("application deny lost in transfer", err)
+	}
+	p.AppRules[0].ProcessName = "sing-box"
+	if _, err = transfer.Prepare(p, target); err == nil {
+		t.Fatal("import accepted router self-block")
 	}
 }
