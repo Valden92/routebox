@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { geoConfirmationHTML, geoIPLabel, geoPolicyFromForm } from "./geoip";
+import {
+  geoConfirmationHTML,
+  geoReviewConfirmationHTML,
+  geoIPLabel,
+  geoPolicyFromForm,
+} from "./geoip";
 
 describe("geographic policy UI", () => {
   it("explains known, mixed and unknown countries with source and time", () => {
@@ -26,14 +31,17 @@ describe("geographic policy UI", () => {
       geoIPLabel({ countries: [], addresses: [], complete: false, checkedAt: "invalid" }),
     ).not.toContain("Invalid Date");
   });
-  it("previews exact disable count and escapes domain names", () => {
-    const text = geoConfirmationHTML(11, ["<img src=x>"]);
+  it("separates saving settings from explicit review of existing rules", () => {
+    expect(geoConfirmationHTML()).toContain(
+      "Существующие правила, их маршруты и включённость не изменятся",
+    );
+    const text = geoReviewConfirmationHTML("apply", 11, 3, ["<img src=x>"]);
     expect(text).toContain("<strong>11</strong>");
     expect(text).toContain("&lt;img");
     expect(text).not.toContain("<img");
     expect(text).toContain("…");
-    expect(text).toContain("Ручные правила сохранятся");
-    expect(geoConfirmationHTML(0, [])).toContain("не потребуется");
+    expect(text).toContain("подтверждённым совпадением");
+    expect(geoReviewConfirmationHTML("restore", 2, 0, [])).toContain("Отключённые вручную");
   });
   it("keeps countries and zones separate while reading the form", () => {
     const row = (kind: string, value: string, preferred: string, forbidden: string[]) => ({

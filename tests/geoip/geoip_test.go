@@ -54,8 +54,8 @@ func TestPolicyUnknownMixedCountriesZonesAndPreferenceConflicts(t *testing.T) {
 	}{
 		{"RU", "site.com", geoip.Result{Complete: true, Countries: []string{"RU"}}, []string{"personal"}, ""},
 		{"US", "site.com", geoip.Result{Complete: true, Countries: []string{"US"}}, []string{}, "personal"},
-		{"unknown", "site.com", geoip.Result{}, []string{"personal"}, ""},
-		{"empty countries cannot claim completeness", "site.com", geoip.Result{Complete: true}, []string{"personal"}, ""},
+		{"unknown", "site.com", geoip.Result{}, []string{}, ""},
+		{"empty countries cannot claim completeness", "site.com", geoip.Result{Complete: true}, []string{}, ""},
 		{"mixed", "site.com", geoip.Result{Complete: true, Countries: []string{"RU", "US"}}, []string{"personal"}, ""},
 		{"zone differs from country", "site.ru", geoip.Result{Complete: true, Countries: []string{"US"}}, []string{"work"}, "personal"},
 		{"zone boundary", "notru.com", geoip.Result{Complete: true, Countries: []string{"DE"}}, []string{}, ""},
@@ -97,5 +97,25 @@ func TestPolicyValidationNormalizationAndCloning(t *testing.T) {
 		if _, validationErr := (geoip.Policy{Rules: []geoip.Rule{rule}}).Normalized(); validationErr == nil {
 			t.Fatalf("accepted %+v", rule)
 		}
+	}
+}
+
+func TestUnknownGeographyMatchesNoCountry(t *testing.T) {
+	for _, country := range []string{"RU", "US", "DE", "NL", "CN"} {
+		p := geoip.Policy{Enabled: true, Rules: []geoip.Rule{{Country: country, Preferred: "work", Forbidden: []string{"personal"}}}}
+		for _, result := range []geoip.Result{{}, {Complete: true}, {Countries: []string{}, Complete: false}} {
+			d := geoip.Evaluate(p, "site.test", result)
+			if len(d.Forbidden) > 0 || d.Preferred != "" {
+				t.Fatalf("unknown matched %s: %+v", country, d)
+			}
+		}
+		matched := geoip.Evaluate(p, "site.test", geoip.Result{Countries: []string{country}, Complete: true})
+		if len(matched.Forbidden) != 1 || matched.Preferred != "work" {
+			t.Fatalf("known country %s not matched", country)
+		}
+	}
+	p := geoip.Policy{Enabled: true, Rules: []geoip.Rule{{Zone: "ru", Forbidden: []string{"personal"}}}}
+	if len(geoip.Evaluate(p, "site.ru", geoip.Result{}).Forbidden) != 1 {
+		t.Fatal("unknown IP disabled an explicit zone rule")
 	}
 }
