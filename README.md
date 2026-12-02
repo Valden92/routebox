@@ -22,8 +22,8 @@ Linux с NetworkManager, systemd-resolved, polkit и iproute2. Установк�
 
 Опубликованные пакеты — в [GitHub Releases](https://github.com/Valden92/routebox/releases).
 Выберите `amd64` для Intel/AMD или `arm64` для 64-битного ARM
-(проверка архитектуры: `dpkg --print-architecture`). До первого релиза тестовые
-сборки доступны в Artifacts workflow Debian package.
+(проверка архитектуры: `dpkg --print-architecture`). Первый выпуск —
+[Router BOX v0.1.0](https://github.com/Valden92/routebox/releases/tag/v0.1.0).
 
 Закройте Router BOX перед установкой или обновлением. Установите скачанный пакет:
 
