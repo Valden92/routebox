@@ -17,6 +17,8 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { readProjectVersion } from "./release.mjs";
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const runtime = JSON.parse(
   readFileSync(join(root, "packaging/debian/runtime.json"), "utf8"),
@@ -200,9 +202,7 @@ export function buildDeb() {
       "Сборка поддерживает Linux amd64/arm64, только нативную архитектуру",
     );
   const arch = runtime.architectures[process.arch];
-  const baseVersion = JSON.parse(
-    readFileSync(join(root, "desktop/src-tauri/tauri.conf.json")),
-  ).version;
+  const baseVersion = readProjectVersion(root).packageVersion;
   const revision = run("git", ["show", "-s", "--format=%ct.%h", "HEAD"], {
     capture: true,
   });

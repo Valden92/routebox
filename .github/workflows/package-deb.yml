@@ -1,6 +1,14 @@
 name: Debian package
 
 on:
+  workflow_call:
+    inputs:
+      source_ref:
+        type: string
+        required: true
+      release_tag:
+        type: string
+        default: ""
   workflow_dispatch:
   pull_request:
     paths:
@@ -9,8 +17,12 @@ on:
       - "internal/**"
       - "packaging/**"
       - "scripts/build-deb*"
+      - "scripts/release*"
+      - "go.mod"
+      - "go.sum"
       - "Makefile"
       - ".github/workflows/package-deb.yml"
+      - ".github/workflows/release.yml"
   push:
     branches: [main]
     paths:
@@ -19,22 +31,38 @@ on:
       - "internal/**"
       - "packaging/**"
       - "scripts/build-deb*"
+      - "scripts/release*"
+      - "go.mod"
+      - "go.sum"
       - "Makefile"
       - ".github/workflows/package-deb.yml"
+      - ".github/workflows/release.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: package-deb-${{ github.ref }}
-  cancel-in-progress: true
+  group: package-deb-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ inputs.release_tag == '' }}
 
 jobs:
   deb:
-    name: Ubuntu 24.04 amd64
-    runs-on: ubuntu-24.04
+    name: Ubuntu 24.04 ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -44,18 +72,39 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential pkg-config dpkg-dev curl
       - run: npm ci
         working-directory: desktop
-      - name: Test package assembly and hooks with fixtures
+      - name: Check native architecture and synchronized versions
+        env:
+          DEB_ARCH: ${{ matrix.arch }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          test "$(dpkg --print-architecture)" = "$DEB_ARCH"
+          node scripts/release.mjs check "$RELEASE_TAG" > "$RUNNER_TEMP/version"
+          if [ -n "$RELEASE_TAG" ]; then
+            sed -n 's/^package_version=/PACKAGE_VERSION=/p' "$RUNNER_TEMP/version" >> "$GITHUB_ENV"
+          fi
+      - name: Test package assembly, hooks and release guards with fixtures
         run: make test-packaging
+      - name: Release quality checks
+        if: inputs.release_tag != ''
+        run: make check-fmt lint-ui test
+      - name: Release Go lint
+        if: inputs.release_tag != ''
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: v1.64.8
+          args: ./cmd/... ./internal/... ./tests/...
       - name: Build without installation or starting Router BOX
         run: make deb
       - uses: actions/upload-artifact@v4
         with:
-          name: router-box-ubuntu-24.04-amd64
+          name: router-box-ubuntu-24.04-${{ matrix.arch }}
           path: dist/*.deb
           if-no-files-found: error

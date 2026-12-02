@@ -103,12 +103,20 @@ stop:
 test-daemon-lifecycle:
 	node --test $(ROOT)/scripts/stop-daemon.test.mjs
 
-.PHONY: deb test-packaging
+.PHONY: deb test-packaging version release-check
+export VERSION
+
+version:
+	node $(ROOT)/scripts/release.mjs set
+
+release-check:
+	node $(ROOT)/scripts/release.mjs check
+
 deb:
 	node $(ROOT)/scripts/build-deb.mjs
 
 test-packaging:
-	node --test $(ROOT)/scripts/build-deb.test.mjs
+	node --test $(ROOT)/scripts/build-deb.test.mjs $(ROOT)/scripts/release.test.mjs
 
 restart: stop daemon
 
@@ -196,6 +204,8 @@ help:
 	@echo "  make stop     — корректно остановить только свой демон"
 	@echo "  make build    — собрать демон"
 	@echo "  make deb      — собрать установщик в dist/ без установки и запуска"
+	@echo "  make release-check — проверить согласованность версий без записи"
+	@echo "  make version VERSION=0.1.0-rc.1 — обновить версию приложения для MR"
 	@echo "  make lint     — Go (golangci) + ESLint"
 	@echo "  make lint-rust — clippy (Tauri; тяжёлый, в CI отдельно по paths)"
 	@echo "  make check-fmt — проверка формата (gofmt / Prettier / rustfmt)"
