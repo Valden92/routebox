@@ -1,0 +1,87 @@
+name: Release
+run-name: Release ${{ inputs.tag || github.ref_name }} (draft)
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag from main: v0.1.0 or v0.1.0-rc.1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release tag and source
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      prerelease: ${{ steps.source.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Verify tag, versions and membership in main
+        id: source
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: node scripts/release.mjs source "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+  packages:
+    needs: validate
+    uses: ./.github/workflows/package-deb.yml
+    with:
+      source_ref: ${{ needs.validate.outputs.commit }}
+      release_tag: ${{ inputs.tag || github.ref_name }}
+
+  draft:
+    name: Create draft with both architectures
+    needs: [validate, packages]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: router-box-ubuntu-24.04-*
+          path: dist
+          merge-multiple: true
+      - name: Verify package metadata and write SHA256SUMS
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          node scripts/release.mjs source "$RELEASE_TAG"
+          node scripts/release.mjs assets "$RELEASE_TAG"
+      - name: Create draft only; never overwrite a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+        run: |
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" dist/*.deb dist/SHA256SUMS \
+            --verify-tag --draft --title "Router BOX $RELEASE_TAG" \
+            --generate-notes --notes-file dist/RELEASE-NOTES.md "${flags[@]}"
