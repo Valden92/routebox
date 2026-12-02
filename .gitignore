@@ -1,4 +1,5 @@
 /bin/
+/dist/
 /daemon
 .daemon.pid
 /desktop/dist/

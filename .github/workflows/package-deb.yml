@@ -1,0 +1,61 @@
+name: Debian package
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "cmd/**"
+      - "internal/**"
+      - "packaging/**"
+      - "scripts/build-deb*"
+      - "Makefile"
+      - ".github/workflows/package-deb.yml"
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "cmd/**"
+      - "internal/**"
+      - "packaging/**"
+      - "scripts/build-deb*"
+      - "Makefile"
+      - ".github/workflows/package-deb.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-deb-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deb:
+    name: Ubuntu 24.04 amd64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential pkg-config dpkg-dev curl
+      - run: npm ci
+        working-directory: desktop
+      - name: Test package assembly and hooks with fixtures
+        run: make test-packaging
+      - name: Build without installation or starting Router BOX
+        run: make deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: router-box-ubuntu-24.04-amd64
+          path: dist/*.deb
+          if-no-files-found: error

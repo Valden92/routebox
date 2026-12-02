@@ -39,7 +39,21 @@ func DefaultMainIface() string {
 	if v := os.Getenv("VPN_ROUTER_MAIN_IFACE"); v != "" {
 		return v
 	}
-	return "wlp0s20f3"
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	links, err := exec.CommandContext(ctx, "ip", "-json", "link", "show").Output()
+	if err != nil {
+		return ""
+	}
+	for _, family := range []string{"-4", "-6"} {
+		routes, routeErr := exec.CommandContext(ctx, "ip", "-json", family, "route", "show", "table", "main", "default").Output()
+		if routeErr == nil {
+			if iface := MainInterfaceFromRoutes(routes, links); iface != "" {
+				return iface
+			}
+		}
+	}
+	return ""
 }
 
 func LinkByName(name string) (LinkStatus, error) {

@@ -16,6 +16,7 @@ import (
 	"github.com/Valden92/routebox/internal/api"
 	"github.com/Valden92/routebox/internal/config"
 	"github.com/Valden92/routebox/internal/daemonlock"
+	"github.com/Valden92/routebox/internal/network"
 	"github.com/Valden92/routebox/internal/singbox"
 )
 
@@ -129,7 +130,12 @@ func initializeStore(dataDir, listen, passphrase string) (*config.Store, error) 
 			return nil, err
 		}
 	}
-	if err := store.Update(func(st *config.Settings) { st.APIListen = listen }); err != nil {
+	if err := store.Update(func(st *config.Settings) {
+		st.APIListen = listen
+		if st.MainInterface == "" {
+			st.MainInterface = network.DefaultMainIface()
+		}
+	}); err != nil {
 		return nil, err
 	}
 	return store, nil

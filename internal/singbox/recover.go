@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Valden92/routebox/internal/installation"
 	"github.com/Valden92/routebox/internal/network"
 )
 
@@ -140,6 +141,15 @@ const (
 // CleanupStaleTUNRules снимает залипшие ip rule/table после crash sing-box.
 // Предпочитает ~/.local/bin/vpn-router-netclean (setcap via make sync); иначе прямой ip (часто no-op).
 func CleanupStaleTUNRules() {
+	if self, err := os.Executable(); err == nil && filepath.Base(self) == "vpn-router-netclean" {
+		cleanupStaleTUNRulesIP()
+		return
+	}
+	if helper := installation.BundledExecutable("vpn-router-netclean"); helper != "" {
+		if err := exec.Command(helper).Run(); err == nil {
+			return
+		}
+	}
 	if home, err := os.UserHomeDir(); err == nil {
 		helper := filepath.Join(home, ".local", "bin", "vpn-router-netclean")
 		if st, err := os.Stat(helper); err == nil && !st.IsDir() {

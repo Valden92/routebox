@@ -4,10 +4,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/Valden92/routebox/internal/installation"
 )
 
-// ResolveBin — всегда предпочитаем ~/.local/bin/sing-box (туда ставится setcap).
+// ResolveBin uses the pinned installed core when shipped beside the daemon.
+// Source checkouts keep their configured binary and local/PATH fallback.
 func ResolveBin(configured string) string {
+	if bundled := installation.BundledExecutable("sing-box"); bundled != "" {
+		return bundled
+	}
 	if configured != "" {
 		if filepath.IsAbs(configured) {
 			return configured

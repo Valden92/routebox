@@ -89,12 +89,18 @@ fn save_data_export(app: tauri::AppHandle, content: String) -> Result<String, St
     event_export::save_data(&directory, &content).map(|path| path.to_string_lossy().into_owned())
 }
 
-fn daemon_path() -> PathBuf {
+fn daemon_path() -> Result<PathBuf, String> {
     if cfg!(debug_assertions) {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../bin/vpn-router-daemon")
+        Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../bin/vpn-router-daemon"))
     } else {
-        PathBuf::from("vpn-router-daemon")
+        std::env::current_exe()
+            .map(|path| packaged_daemon_path(&path))
+            .map_err(|_| "Не удалось определить каталог установленного приложения".into())
     }
+}
+
+fn packaged_daemon_path(executable: &std::path::Path) -> PathBuf {
+    executable.with_file_name("vpn-router-daemon")
 }
 
 fn api_running() -> bool {
@@ -294,7 +300,7 @@ fn ensure_daemon() -> Result<Option<RouterProcess>, String> {
             Ok(None)
         }
         StartupAction::Spawn => {
-            let path = daemon_path();
+            let path = daemon_path()?;
             if !path.exists() {
                 return Err(format!("Не найден демон: {}", path.display()));
             }
@@ -485,6 +491,17 @@ mod credential_tests {
 #[cfg(test)]
 mod lifecycle_tests {
     use super::{startup_action, ApiProbe, CloseGate, StartupAction};
+    #[test]
+    fn packaged_daemon_uses_the_ui_directory_instead_of_cwd_or_path() {
+        assert_eq!(
+            super::packaged_daemon_path(std::path::Path::new("/usr/lib/router-box/router-box")),
+            std::path::PathBuf::from("/usr/lib/router-box/vpn-router-daemon")
+        );
+        assert_eq!(
+            super::packaged_daemon_path(std::path::Path::new("/tmp/with space/router-box")),
+            std::path::PathBuf::from("/tmp/with space/vpn-router-daemon")
+        );
+    }
     #[test]
     fn does_not_replace_an_existing_api_from_the_ui() {
         assert_eq!(startup_action(ApiProbe::Ok), StartupAction::Attach);
