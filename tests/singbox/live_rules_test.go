@@ -139,7 +139,7 @@ func TestLiveConfigSharesDomainSetsWithDNSAndPreservesCoexist(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "sing-box.json")
 		dir := filepath.Join(t.TempDir(), "rules")
 		node := &subscription.Node{RawURI: "hy2://fixture@gateway.provider.test:443?pinSHA256=legacy-pin"}
-		if err := singbox.WriteLiveRouterConfig(path, node, st, "tun100", snapshot, dir); err != nil {
+		if err := singbox.WriteLiveRouterConfig(path, node, st, "tun100", snapshot, dir, newTestClashController(t)); err != nil {
 			t.Fatal(err)
 		}
 		body, err := os.ReadFile(path)

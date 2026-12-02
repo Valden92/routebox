@@ -1,14 +1,7 @@
 package singbox
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"strings"
-	"time"
 
 	"github.com/Valden92/routebox/internal/config"
 	"github.com/Valden92/routebox/internal/subscription"
@@ -29,7 +22,11 @@ func ProbeNodeTag(i int) string { return fmt.Sprintf("probe-%d", i) }
 // mixed-inbound на 127.0.0.1 → selector со всеми узлами подписки.
 // Без TUN и маршрутов — не влияет на сетевые настройки хоста.
 // Фрагментация TLS — как в настройках личного VPN (проверяем узел в реальных условиях).
-func WriteProbeConfig(path string, nodes []subscription.Node, st config.Settings) error {
+func WriteProbeConfig(path string, nodes []subscription.Node, st config.Settings, controller *ClashController) error {
+	clashConfig, err := controller.config()
+	if err != nil {
+		return err
+	}
 	var outbounds []any
 	var endpoints []any
 	var tags []string
@@ -58,9 +55,7 @@ func WriteProbeConfig(path string, nodes []subscription.Node, st config.Settings
 	cfg := map[string]any{
 		"log": map[string]any{"level": "warn"},
 		"experimental": map[string]any{
-			"clash_api": map[string]any{
-				"external_controller": ProbeClashAPIAddr,
-			},
+			"clash_api": clashConfig,
 		},
 		"dns": map[string]any{
 			"servers": []map[string]any{
@@ -97,61 +92,4 @@ func toAny(vals []string) []any {
 		out[i] = v
 	}
 	return out
-}
-
-var clashAPIClient = &http.Client{Timeout: 5 * time.Second}
-
-// WaitClashAPI ждёт готовности clash API пробного/основного инстанса.
-func WaitClashAPI(ctx context.Context, controllerAddr string) error {
-	u := "http://" + controllerAddr + "/version"
-	var last error
-	for {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-		if err != nil {
-			return err
-		}
-		resp, err := clashAPIClient.Do(req)
-		if err == nil {
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return nil
-			}
-			last = fmt.Errorf("clash API HTTP %s", resp.Status)
-		} else {
-			last = err
-		}
-		select {
-		case <-ctx.Done():
-			if last != nil {
-				return fmt.Errorf("clash API не ответил: %w (%v)", ctx.Err(), last)
-			}
-			return ctx.Err()
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
-}
-
-// ClashSelectProxy переключает активный outbound селектора через clash API
-// пробного инстанса (PUT /proxies/{selector}).
-func ClashSelectProxy(ctx context.Context, controllerAddr, selector, name string) error {
-	body, err := json.Marshal(map[string]string{"name": name})
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut,
-		"http://"+controllerAddr+"/proxies/"+selector, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := clashAPIClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
-		return fmt.Errorf("clash API %s: %s", resp.Status, strings.TrimSpace(string(msg)))
-	}
-	return nil
 }

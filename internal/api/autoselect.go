@@ -353,8 +353,16 @@ func (s *Server) runAutoSelectJob(job *autoSelectJob, subID string, nodes []subs
 		st.Phase = "probing"
 	})
 
+	controller, controllerErr := singbox.NewClashController(singbox.ProbeClashAPIAddr, nil)
+	if controllerErr != nil {
+		job.patch(func(st *autoSelectJobStatus) {
+			st.Phase, st.Finished, st.Error = "error", true, controllerErr.Error()
+		})
+		return
+	}
+	defer controller.Close()
 	probeCfg := filepath.Join(st.DataDir, "probe", "sing-box.json")
-	if err := singbox.WriteProbeConfig(probeCfg, ordered, st); err != nil {
+	if err := singbox.WriteProbeConfig(probeCfg, ordered, st, controller); err != nil {
 		job.patch(func(st *autoSelectJobStatus) {
 			st.Phase = "error"
 			st.Finished = true
@@ -384,7 +392,7 @@ func (s *Server) runAutoSelectJob(job *autoSelectJob, subID string, nodes []subs
 	}
 
 	waitCtx, waitCancel := context.WithTimeout(ctx, 15*time.Second)
-	err := singbox.WaitClashAPI(waitCtx, singbox.ProbeClashAPIAddr)
+	err := singbox.WaitClashAPI(waitCtx, controller)
 	waitCancel()
 	if err != nil {
 		if job.finishIfCanceled() {
@@ -399,7 +407,7 @@ func (s *Server) runAutoSelectJob(job *autoSelectJob, subID string, nodes []subs
 	}
 
 	chosen, scanErr := probeAutoSelectNodes(job, ordered, byID, weights, func(ctx context.Context, i int) (bool, error) {
-		if err := singbox.ClashSelectProxy(ctx, singbox.ProbeClashAPIAddr, "proxy", singbox.ProbeNodeTag(i)); err != nil {
+		if err := singbox.ClashSelectProxy(ctx, controller, "proxy", singbox.ProbeNodeTag(i)); err != nil {
 			return false, err
 		}
 		select {

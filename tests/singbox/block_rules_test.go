@@ -18,6 +18,7 @@ func TestBlockRulesWinForAllAvailableNetworks(t *testing.T) {
 	for _, personal := range []bool{false, true} {
 		for _, work := range []bool{false, true} {
 			t.Run(fmt.Sprintf("personal=%v/work=%v", personal, work), func(t *testing.T) {
+				controller := newTestClashController(t)
 				st := config.DefaultSettings(t.TempDir())
 				st.PersonalVPN.Enabled = personal
 				st.DomainRules = []config.DomainRule{
@@ -70,11 +71,11 @@ func TestBlockRulesWinForAllAvailableNetworks(t *testing.T) {
 				snapshot := singbox.RouterNetworkSnapshot{MainInterface: "fixture-main", SystemVPNUp: work, SystemInterface: "tun0", SystemDNS: "10.23.0.53", WorkRoutes: []string{"10.0.0.0/8"}}
 				node := &subscription.Node{Host: "api.example.test", RawURI: "hy2://fixture@api.example.test:443"}
 				candidate := filepath.Join(st.DataDir, "static.json")
-				if err = singbox.WriteRouterConfigWithSnapshot(candidate, node, st, "tun100", snapshot); err != nil {
+				if err = singbox.WriteRouterConfigWithSnapshot(candidate, node, st, "tun100", snapshot, controller); err != nil {
 					t.Fatal(err)
 				}
 				checkBlockConfigOrder(t, candidate, false)
-				if err = singbox.WriteLiveRouterConfig(candidate, node, st, "tun100", snapshot, st.DataDir); err != nil {
+				if err = singbox.WriteLiveRouterConfig(candidate, node, st, "tun100", snapshot, st.DataDir, controller); err != nil {
 					t.Fatal(err)
 				}
 				checkBlockConfigOrder(t, candidate, true)
@@ -83,7 +84,7 @@ func TestBlockRulesWinForAllAvailableNetworks(t *testing.T) {
 					t.Fatal(err)
 				}
 				st.DomainRules = nil
-				if err = singbox.WriteLiveRouterConfig(candidate, node, st, "tun100", snapshot, st.DataDir); err != nil {
+				if err = singbox.WriteLiveRouterConfig(candidate, node, st, "tun100", snapshot, st.DataDir, controller); err != nil {
 					t.Fatal(err)
 				}
 				after, err := os.ReadFile(candidate)
@@ -155,7 +156,7 @@ func TestBlockConfigurationWithCoreCheck(t *testing.T) {
 		path := filepath.Join(st.DataDir, "sing-box.json")
 		snapshot := singbox.RouterNetworkSnapshot{MainInterface: "lo", SystemVPNUp: work, SystemInterface: "tun0", SystemDNS: "10.23.0.53"}
 		node := &subscription.Node{Host: "gateway.provider.test", RawURI: "hy2://fixture@gateway.provider.test:443"}
-		if err := singbox.WriteLiveRouterConfig(path, node, st, "tun100", snapshot, st.DataDir); err != nil {
+		if err := singbox.WriteLiveRouterConfig(path, node, st, "tun100", snapshot, st.DataDir, newTestClashController(t)); err != nil {
 			t.Fatal(err)
 		}
 		if err := singbox.ValidateConfigContext(context.Background(), binary, path); err != nil {

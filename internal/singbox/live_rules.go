@@ -100,10 +100,10 @@ func patternContains(parent, child string) bool {
 
 // WriteLiveRouterConfig keeps transport, TUN, coexist and fallback rules static.
 // Rule files must already exist; preparation always uses a private new directory.
-func WriteLiveRouterConfig(path string, node *subscription.Node, st config.Settings, tun string, snapshot RouterNetworkSnapshot, ruleDir string) error {
+func WriteLiveRouterConfig(path string, node *subscription.Node, st config.Settings, tun string, snapshot RouterNetworkSnapshot, ruleDir string, controller *ClashController) error {
 	base := st
 	base.DomainRules, base.AppRules = nil, nil
-	if err := WriteRouterConfigWithSnapshot(path, node, base, tun, snapshot); err != nil {
+	if err := WriteRouterConfigWithSnapshot(path, node, base, tun, snapshot, controller); err != nil {
 		return err
 	}
 	body, err := os.ReadFile(path)

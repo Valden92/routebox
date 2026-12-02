@@ -27,7 +27,7 @@ func TestLegacyDefaultPathKeepsDirectFallback(t *testing.T) {
 			path := filepath.Join(dir, "candidate.json")
 			// Both VPN paths are available: migration still must not select them globally.
 			snapshot := singbox.RouterNetworkSnapshot{SystemVPNUp: true, SystemInterface: "tun0", SystemDNS: "10.23.0.53", MainInterface: "fixture-main"}
-			if err = singbox.WriteRouterConfigWithSnapshot(path, node, store.Get(), "tun100", snapshot); err != nil {
+			if err = singbox.WriteRouterConfigWithSnapshot(path, node, store.Get(), "tun100", snapshot, newTestClashController(t)); err != nil {
 				t.Fatal(err)
 			}
 			body, err = os.ReadFile(path)
