@@ -238,11 +238,20 @@ func WriteConfig(path string, node subscription.Node, st config.Settings, tunNam
 }
 
 func WriteRouterConfig(path string, node *subscription.Node, st config.Settings, tunName string) error {
-	return WriteRouterConfigWithSnapshot(path, node, st, tunName, CaptureRouterNetwork(st))
+	controller, err := NewClashController(ClashAPIAddr, nil)
+	if err != nil {
+		return err
+	}
+	defer controller.Close()
+	return WriteRouterConfigWithSnapshot(path, node, st, tunName, CaptureRouterNetwork(st), controller)
 }
 
 // WriteRouterConfigWithSnapshot builds a candidate without reading live network state.
-func WriteRouterConfigWithSnapshot(path string, node *subscription.Node, st config.Settings, tunName string, snapshot RouterNetworkSnapshot) error {
+func WriteRouterConfigWithSnapshot(path string, node *subscription.Node, st config.Settings, tunName string, snapshot RouterNetworkSnapshot, controller *ClashController) error {
+	clashConfig, err := controller.config()
+	if err != nil {
+		return err
+	}
 	if snapshot.SystemVPNUp && (snapshot.SystemInterface == "" || snapshot.SystemDNS == "" || snapshot.SystemInterface == DefaultTunIface || snapshot.SystemInterface == snapshot.MainInterface) {
 		return fmt.Errorf("системный VPN ещё не предоставил отдельный интерфейс или DNS: дождитесь подключения и повторите применение")
 	}
@@ -324,9 +333,7 @@ func WriteRouterConfigWithSnapshot(path string, node *subscription.Node, st conf
 	cfg := map[string]any{
 		"log": map[string]any{"level": "warn"},
 		"experimental": map[string]any{
-			"clash_api": map[string]any{
-				"external_controller": ClashAPIAddr,
-			},
+			"clash_api": clashConfig,
 		},
 		"dns": map[string]any{
 			"servers":        dnsServers,

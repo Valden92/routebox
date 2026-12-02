@@ -95,7 +95,7 @@ func TestConfigUsesCapturedNetworkWithoutHostReads(t *testing.T) {
 	for _, up := range []bool{true, false} {
 		snapshot := RouterNetworkSnapshot{SystemVPNUp: up, SystemInterface: "tun9", SystemDNS: "10.23.0.53", WorkRoutes: []string{"10.23.0.0/16"}, EndpointCIDRs: []string{"203.0.113.8/32"}, MainInterface: "wlan-snapshot"}
 		path := filepath.Join(dir, "config.json")
-		if err := WriteRouterConfigWithSnapshot(path, node, st, "tun100", snapshot); err != nil {
+		if err := WriteRouterConfigWithSnapshot(path, node, st, "tun100", snapshot, newTestClashController(t)); err != nil {
 			t.Fatal(err)
 		}
 		body, err := os.ReadFile(path)
@@ -184,7 +184,7 @@ func TestCoexistWithoutDNSDoesNotWriteBrokenConfig(t *testing.T) {
 		{SystemVPNUp: true, SystemInterface: "tun100", SystemDNS: "10.23.0.53"},
 		{SystemVPNUp: true, SystemInterface: "wlan0", MainInterface: "wlan0", SystemDNS: "10.23.0.53"},
 	} {
-		if err := WriteRouterConfigWithSnapshot(path, nil, st, "tun100", snapshot); err == nil {
+		if err := WriteRouterConfigWithSnapshot(path, nil, st, "tun100", snapshot, newTestClashController(t)); err == nil {
 			t.Fatal("incomplete coexist snapshot was accepted")
 		}
 		body, err := os.ReadFile(path)

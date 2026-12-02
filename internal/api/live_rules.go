@@ -32,7 +32,7 @@ func liveBaseKey(st config.Settings) [32]byte {
 	return routingSettingsKey(st)
 }
 
-func prepareLiveRouterRules(path string, node *subscription.Node, st config.Settings, snapshot singbox.RouterNetworkSnapshot) (*liveRouterRules, error) {
+func prepareLiveRouterRules(path string, node *subscription.Node, st config.Settings, snapshot singbox.RouterNetworkSnapshot, controller *singbox.ClashController) (*liveRouterRules, error) {
 	dir, err := os.MkdirTemp(filepath.Dir(path), ".router-rule-sets-*")
 	if err != nil {
 		return nil, err
@@ -53,7 +53,7 @@ func prepareLiveRouterRules(path string, node *subscription.Node, st config.Sett
 			return nil, writeErr
 		}
 	}
-	if writeErr := singbox.WriteLiveRouterConfig(path, node, st, "tun100", snapshot, dir); writeErr != nil {
+	if writeErr := singbox.WriteLiveRouterConfig(path, node, st, "tun100", snapshot, dir, controller); writeErr != nil {
 		return nil, writeErr
 	}
 	body, err := os.ReadFile(path)
@@ -174,12 +174,16 @@ func (s *Server) publishLiveRules(ctx context.Context, reason string) (bool, err
 	if s.liveRules == nil {
 		return false, errors.New("правила сохранены; работающий процесс не поддерживает обновление правил без перезапуска")
 	}
+	controller, controllerErr := s.clashController()
+	if controllerErr != nil {
+		return false, controllerErr
+	}
 	st := s.Store.Get()
 	version, changed, err := s.liveRules.publish(ctx, st, func(checkCtx context.Context, path string) error {
 		if err := singbox.ValidateConfigContext(checkCtx, st.SingBoxPath, path); err != nil {
 			return err
 		}
-		return singbox.WaitClashAPI(checkCtx, singbox.ClashAPIAddr)
+		return singbox.WaitClashAPI(checkCtx, controller)
 	})
 	s.configApply.recordRulePublication(reason, version, changed, err)
 	return changed, err

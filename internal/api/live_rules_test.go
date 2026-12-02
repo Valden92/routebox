@@ -19,7 +19,7 @@ func liveRuleFixture(t *testing.T) (*liveRouterRules, config.Settings) {
 	st := config.DefaultSettings(t.TempDir())
 	st.PersonalVPN.Enabled = true
 	node := &subscription.Node{RawURI: "hy2://fixture@gateway.provider.test:443?pinSHA256=legacy-pin"}
-	l, err := prepareLiveRouterRules(st.SingBoxConfigPath, node, st, singbox.RouterNetworkSnapshot{MainInterface: "fixture-main"})
+	l, err := prepareLiveRouterRules(st.SingBoxConfigPath, node, st, singbox.RouterNetworkSnapshot{MainInterface: "fixture-main"}, newTestClashController(t))
 	if err != nil {
 		t.Fatal(err)
 	}

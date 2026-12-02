@@ -52,7 +52,7 @@ func TestRouterProbeUsesChosenPortAndReadsPublishedAddress(t *testing.T) {
 	node := subscription.Node{Protocol: "vless", Host: "example.invalid", Port: 443, RawURI: "vless://11111111-1111-4111-8111-111111111111@example.invalid:443?security=tls"}
 	path := filepath.Join(dir, "router.json")
 	snapshot := singbox.RouterNetworkSnapshot{MainInterface: "fixture0", PersonalProbePort: 12345}
-	if err := singbox.WriteRouterConfigWithSnapshot(path, &node, st, "tun100", snapshot); err != nil {
+	if err := singbox.WriteRouterConfigWithSnapshot(path, &node, st, "tun100", snapshot, newTestClashController(t)); err != nil {
 		t.Fatal(err)
 	}
 	address, err := singbox.ReadPersonalProbeURL(path)

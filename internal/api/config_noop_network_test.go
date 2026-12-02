@@ -22,8 +22,9 @@ func TestRealGeneratorKeepsNoopAcrossEquivalentNetworkSnapshots(t *testing.T) {
 		SystemVPNUp: true, SystemInterface: "tun0", SystemDNS: "10.23.0.53", MainInterface: "fixture-main",
 		WorkRoutes: []string{"10.40.0.0/16", "10.30.0.0/16"}, EndpointCIDRs: []string{"198.51.100.8/32", "192.0.2.8/32"},
 	}
+	controller := newTestClashController(t)
 	prepare := func(path string) error {
-		if err := singbox.WriteRouterConfigWithSnapshot(path, node, st, "tun100", snapshot); err != nil {
+		if err := singbox.WriteRouterConfigWithSnapshot(path, node, st, "tun100", snapshot, controller); err != nil {
 			return err
 		}
 		body, err := os.ReadFile(path)

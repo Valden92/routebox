@@ -33,6 +33,9 @@ import (
 )
 
 type Server struct {
+	clashOnce         sync.Once
+	clash             *singbox.ClashController
+	clashErr          error
 	stopRequested     atomic.Bool
 	runtimeMu         sync.RWMutex // serializes unlock/bootstrap, protected requests and shutdown
 	startWorkers      func()
@@ -511,6 +514,10 @@ func (s *Server) ensureRouterSettingsLocked(ctx context.Context, st config.Setti
 }
 
 func (s *Server) ensureRouterProbeLocked(ctx context.Context, st config.Settings, commit func() error) (bool, error) {
+	controller, controllerErr := s.clashController()
+	if controllerErr != nil {
+		return false, controllerErr
+	}
 	if !singbox.HostReady(st.SingBoxPath) {
 		return false, fmt.Errorf("host_not_ready: выполните make sync")
 	}
@@ -554,7 +561,7 @@ func (s *Server) ensureRouterProbeLocked(ctx context.Context, st config.Settings
 	}()
 	reapplied, err := s.configApply.apply(ctx, st, st.SingBoxConfigPath, configurationApplyReason(ctx), func(candidate string) error {
 		var prepareErr error
-		preparedRules, prepareErr = prepareLiveRouterRules(candidate, node, st, snapshot)
+		preparedRules, prepareErr = prepareLiveRouterRules(candidate, node, st, snapshot, controller)
 		if prepareErr != nil {
 			return prepareErr
 		}
@@ -584,7 +591,7 @@ func (s *Server) ensureRouterProbeLocked(ctx context.Context, st config.Settings
 			return s.SingBox.Start(startCtx)
 		},
 		ready: func(readyCtx context.Context) error {
-			return singbox.WaitClashAPI(readyCtx, singbox.ClashAPIAddr)
+			return singbox.WaitClashAPI(readyCtx, controller)
 		},
 	})
 	if err != nil {
@@ -1508,12 +1515,11 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.SingBox.Running() {
-		transport := &http.Transport{Proxy: nil}
-		defer transport.CloseIdleConnections()
-		client := &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
-		if observed, readErr := observedConnectionDomains(r.Context(), client); readErr == nil {
-			apps.AttachObservedDomains(list, observed)
-			apps.AttachObservedTraffic(list, observed)
+		if controller, controllerErr := s.clashController(); controllerErr == nil {
+			if observed, readErr := observedConnectionDomains(r.Context(), controller); readErr == nil {
+				apps.AttachObservedDomains(list, observed)
+				apps.AttachObservedTraffic(list, observed)
+			}
 		}
 	}
 	writeJSON(w, list)
@@ -1825,7 +1831,11 @@ func (s *Server) observeTraffic() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	hosts, err := observedSingBoxHosts(ctx)
+	controller, err := s.clashController()
+	var hosts []string
+	if err == nil {
+		hosts, err = observedSingBoxHosts(ctx, controller)
+	}
 	cancel()
 	if err != nil {
 		hosts = nil
@@ -1867,19 +1877,13 @@ func (s *Server) observeTraffic() {
 	}
 }
 
-func observedSingBoxHosts(ctx context.Context) ([]string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+singbox.ClashAPIAddr+"/connections", nil)
+func observedSingBoxHosts(ctx context.Context, controller *singbox.ClashController) ([]string, error) {
+	body, err := controller.Connections(ctx)
 	if err != nil {
 		return nil, err
 	}
-	client := &http.Client{Timeout: 4 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
 	var data clashConnectionsResp
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+	if err := json.Unmarshal(body, &data); err != nil {
 		return nil, err
 	}
 	seen := map[string]struct{}{}

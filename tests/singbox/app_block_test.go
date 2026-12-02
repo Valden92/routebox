@@ -42,9 +42,9 @@ func TestApplicationDenyWinsOverAllowedDomainsAndOtherApplicationRoutes(t *testi
 		path := filepath.Join(t.TempDir(), "core.json")
 		snapshot := singbox.RouterNetworkSnapshot{MainInterface: "fixture0"}
 		if live {
-			err = singbox.WriteLiveRouterConfig(path, nil, st, "tun100", snapshot, t.TempDir())
+			err = singbox.WriteLiveRouterConfig(path, nil, st, "tun100", snapshot, t.TempDir(), newTestClashController(t))
 		} else {
-			err = singbox.WriteRouterConfigWithSnapshot(path, nil, st, "tun100", snapshot)
+			err = singbox.WriteRouterConfigWithSnapshot(path, nil, st, "tun100", snapshot, newTestClashController(t))
 		}
 		if err != nil {
 			t.Fatal(err)

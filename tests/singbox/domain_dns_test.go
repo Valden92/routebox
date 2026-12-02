@@ -36,7 +36,7 @@ func domainConfigFixture(t *testing.T, rules []config.DomainRule, personal, work
 	snapshot := singbox.RouterNetworkSnapshot{SystemVPNUp: work, SystemInterface: "tun0", SystemDNS: "10.23.0.53", MainInterface: "test-main"}
 	node := &subscription.Node{Host: "gateway.provider.test", RawURI: "hy2://fixture-secret@gateway.provider.test:443?pinSHA256=legacy-pin"}
 	path := filepath.Join(st.DataDir, "candidate.json")
-	if err := singbox.WriteRouterConfigWithSnapshot(path, node, st, "tun100", snapshot); err != nil {
+	if err := singbox.WriteRouterConfigWithSnapshot(path, node, st, "tun100", snapshot, newTestClashController(t)); err != nil {
 		t.Fatal(err)
 	}
 	body, err := os.ReadFile(path)
