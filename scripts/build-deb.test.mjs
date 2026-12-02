@@ -92,6 +92,26 @@ test("assembles an installable deb with private runtime, menu entry and no user 
     ),
     /Exec=router-box/,
   );
+  for (const size of [32, 128, 256, 512]) {
+    const png = await readFile(
+      join(
+        unpacked,
+        `usr/share/icons/hicolor/${size}x${size}/apps/router-box.png`,
+      ),
+    );
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+  }
+  assert.equal(
+    await readFile(
+      join(unpacked, "usr/share/icons/hicolor/scalable/apps/router-box.svg"),
+      "utf8",
+    ),
+    await readFile(
+      join(root, "desktop/src-tauri/icons/router-box.svg"),
+      "utf8",
+    ),
+  );
   assert.deepEqual((await readdir(unpacked)).sort(), ["DEBIAN", "etc", "usr"]);
   await assert.rejects(stat(join(unpacked, "usr/lib/systemd")), {
     code: "ENOENT",

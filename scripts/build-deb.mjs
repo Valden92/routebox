@@ -165,6 +165,19 @@ export function stagePackage({
     "usr/share/icons/hicolor/128x128/apps/router-box.png",
     readFileSync(join(root, "desktop/src-tauri/icons/128x128.png")),
   );
+  for (const [size, file] of [
+    ["32x32", "32x32.png"],
+    ["256x256", "128x128@2x.png"],
+    ["512x512", "icon.png"],
+    ["scalable", "router-box.svg"],
+  ]) {
+    const extension = size === "scalable" ? "svg" : "png";
+    put(
+      stage,
+      `usr/share/icons/hicolor/${size}/apps/router-box.${extension}`,
+      readFileSync(join(root, "desktop/src-tauri/icons", file)),
+    );
+  }
   put(
     stage,
     "usr/share/doc/router-box/copyright",
